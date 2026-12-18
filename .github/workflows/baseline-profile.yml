@@ -1,0 +1,125 @@
+name: Record startup profile (emulator)
+
+# Starts an Android emulator, measures cold start and grid scrolling, records a new startup / baseline profile
+# with the :baselineprofile module, measures again, and saves the profile in the repository.
+# - Pull requests that change the recording module or this workflow: record and measure, then commit the
+#   profile to the pull request's branch (same-repository branches only).
+# - Run by hand (Actions > Record startup profile > Run workflow) on any branch except master, e.g. after
+#   bigger app changes; the profile is committed to that branch, and reaches master through a pull request.
+# It never commits to master directly, because every push to master makes a release.
+#
+# Every action is pinned to an exact commit (the tag in the comment is for humans and Dependabot).
+on:
+  pull_request:
+    paths:
+      - 'baselineprofile/**'
+      - 'tools/baseline-profile/**'
+      - '.github/workflows/baseline-profile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: Record and measure on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Hardware acceleration for the emulator.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # Builds the release-like app and the test app first, so the emulator isn't kept waiting.
+      - name: Build
+        run: ./gradlew --no-daemon :app:assembleBenchmarkRelease :app:assembleNonMinifiedRelease :baselineprofile:assembleBenchmarkRelease :baselineprofile:assembleNonMinifiedRelease
+
+      - name: Record and measure
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tools/baseline-profile/record.sh
+
+      - name: Speed summary
+        if: always()
+        run: |
+          if [ -f build/speed/summary.md ]; then cat build/speed/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Check a profile was recorded
+        run: |
+          for f in baseline-prof.txt startup-prof.txt; do
+            test -s "app/src/release/generated/baselineProfiles/$f" || { echo "::error::$f was not recorded"; exit 1; }
+            echo "$f: $(wc -l < "app/src/release/generated/baselineProfiles/$f") rules"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: startup-profile
+          path: |
+            app/src/release/generated/baselineProfiles/
+            build/speed/
+          if-no-files-found: warn
+
+  commit:
+    name: Save the profile in the branch
+    needs: record
+    # Only branches of this repository (a fork's pull request gets a read-only token), and never master.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name != 'master') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref != 'master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # push the profile commit to this branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: startup-profile
+          path: ${{ runner.temp }}/startup-profile
+
+      - name: Commit the profile if it changed
+        env:
+          SRC: ${{ runner.temp }}/startup-profile/app/src/release/generated/baselineProfiles
+        run: |
+          DEST=app/src/release/generated/baselineProfiles
+          mkdir -p "$DEST"
+          cp "$SRC/baseline-prof.txt" "$SRC/startup-prof.txt" "$DEST/"
+          git add "$DEST"
+          if git diff --cached --quiet; then
+            echo "The profile is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the recorded startup and baseline profile"
+          git push

@@ -9,6 +9,7 @@
 .cxx/
 local.properties
 app/build/
+baselineprofile/build/
 app/release/
 
 # Release signing (the key itself lives outside the repository)
