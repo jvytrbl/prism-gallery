@@ -69,7 +69,7 @@ object ThemeState {
 
     /** Glassmorphism, layered on iOS Liquid Glass (see Glassmorphism.kt). */
     var glassmorphism by mutableStateOf(false)
-        private set
+        internal set
 
     fun currentTheme(): AppTheme = AppTheme(designLanguage, palette, shapes, glassmorphism && designLanguage == DesignLanguage.IOS_LIQUID_GLASS)
 

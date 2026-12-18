@@ -50,14 +50,14 @@ fun ThemeState.applyStyle(style: AppStyle, light: Boolean, context: Context) {
 // Palettes: "Mono" (white on dark, near-black on light) plus lilac, aqua and pink, each in dark and light. The
 // light accents are deeper shades so text in the accent colour stays readable on the pale background.
 private val GlassmorphismDark = AppColorPalette(
-    id = "glassm_mono", label = "Glas Mono",
+    id = "glassm_mono", label = "Glassmorphism Mono",
     background = Color(0xFF06060A), onBackground = Color(0xFFF5F5F8),
     textMuted = Color(0xFFA6A6B2), surface = Color(0xFF15151C),
     surfaceVariant = Color(0xFF23232D), accent = Color(0xFFF5F5F8),
     cardBorder = Color(0x29FFFFFF), overlayScrim = Color(0x80000000)
 )
 private val GlassmorphismLight = AppColorPalette(
-    id = "glassm_light_mono", label = "Glas Hell Mono",
+    id = "glassm_light_mono", label = "Glassmorphism Hell Mono",
     background = Color(0xFFE9ECF4), onBackground = Color(0xFF12131A),
     textMuted = Color(0xFF575A68), surface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFFDDE1EC), accent = Color(0xFF12131A),
@@ -69,13 +69,13 @@ private fun AppColorPalette.glassVariant(id: String, label: String, accent: Colo
 
 internal val glassmorphismPresets: List<AppColorPalette> = listOf(
     GlassmorphismDark,
-    GlassmorphismDark.glassVariant("glassm_lilac", "Glas Lila", Color(0xFFB9A6FF)),
-    GlassmorphismDark.glassVariant("glassm_aqua", "Glas Aqua", Color(0xFF5EE6D8)),
-    GlassmorphismDark.glassVariant("glassm_pink", "Glas Rosa", Color(0xFFFF8FB8)),
+    GlassmorphismDark.glassVariant("glassm_lilac", "Glassmorphism Lila", Color(0xFFB9A6FF)),
+    GlassmorphismDark.glassVariant("glassm_aqua", "Glassmorphism Aqua", Color(0xFF5EE6D8)),
+    GlassmorphismDark.glassVariant("glassm_pink", "Glassmorphism Rosa", Color(0xFFFF8FB8)),
     GlassmorphismLight,
-    GlassmorphismLight.glassVariant("glassm_light_lilac", "Glas Hell Lila", Color(0xFF6A4FE0)),
-    GlassmorphismLight.glassVariant("glassm_light_aqua", "Glas Hell Aqua", Color(0xFF0E8C80)),
-    GlassmorphismLight.glassVariant("glassm_light_pink", "Glas Hell Rosa", Color(0xFFD1336F))
+    GlassmorphismLight.glassVariant("glassm_light_lilac", "Glassmorphism Hell Lila", Color(0xFF6A4FE0)),
+    GlassmorphismLight.glassVariant("glassm_light_aqua", "Glassmorphism Hell Aqua", Color(0xFF0B7469)),
+    GlassmorphismLight.glassVariant("glassm_light_pink", "Glassmorphism Hell Rosa", Color(0xFFC02A63))
 )
 
 /** Soft corners, gaps between rounded photo tiles and a floating pill bar. */

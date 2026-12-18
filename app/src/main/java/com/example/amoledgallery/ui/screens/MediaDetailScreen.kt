@@ -275,7 +275,7 @@ fun MediaDetailScreen(
     val theme = LocalAppTheme.current
     val palette = theme.palette
     val language = theme.language
-    val showFilmstrip = !viewOnly && !trashMode && language == DesignLanguage.SAMSUNG_ONEUI && mediaList.size > 1
+    val showFilmstrip = !viewOnly && !trashMode && (language == DesignLanguage.SAMSUNG_ONEUI || theme.glass) && mediaList.size > 1
     val detailHaze = remember { HazeState() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current

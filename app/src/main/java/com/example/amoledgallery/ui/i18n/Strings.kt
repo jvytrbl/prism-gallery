@@ -1063,6 +1063,14 @@ object EnglishStrings : AppStrings {
         "hyperos_dark" -> "HyperOS Dark Blue"
         "hyperos_dark_orange" -> "HyperOS Dark Orange"
         "hyperos_dark_green" -> "HyperOS Dark Green"
+        "glassm_mono" -> "Glassmorphism Mono"
+        "glassm_lilac" -> "Glassmorphism Lilac"
+        "glassm_aqua" -> "Glassmorphism Aqua"
+        "glassm_pink" -> "Glassmorphism Pink"
+        "glassm_light_mono" -> "Glassmorphism Light Mono"
+        "glassm_light_lilac" -> "Glassmorphism Light Lilac"
+        "glassm_light_aqua" -> "Glassmorphism Light Aqua"
+        "glassm_light_pink" -> "Glassmorphism Light Pink"
         else -> palette.label
     }
 

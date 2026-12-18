@@ -419,7 +419,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
             Box(modifier = Modifier.fillMaxSize()) {
                 // Tab content draws edge-to-edge underneath the (floating) bottom bar, which blurs it.
                 // Each screen reserves bottomBarContentPadding() so its last row scrolls clear of it.
-                HazeSource(contentHaze, Modifier.fillMaxSize()) {
+                HazeSource(contentHaze, Modifier.fillMaxSize().then(if (LocalAppTheme.current.glass) Modifier.screenBackground() else Modifier)) {
                     // All three tabs stay permanently composed (only cross-faded via alpha) instead
                     // of being torn down and rebuilt on every switch, which would destroy and recreate
                     // GalleryScreen's LazyGridState, gesture detectors and thumbnail pre-indexing.

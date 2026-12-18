@@ -147,6 +147,10 @@ fun BottomNavigationBar(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalAppTheme.current
+    if (theme.glass) {
+        com.example.amoledgallery.ui.screens.GlassBottomBar(currentTab, onTabSelected, modifier)
+        return
+    }
     val haptic = LocalHapticFeedback.current
 
     // Root-space horizontal centre of each tab, reported by the tabs themselves.

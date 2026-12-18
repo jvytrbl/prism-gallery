@@ -248,7 +248,7 @@ fun MenuScreen(
                             }
                         )
                         .padding(bottom = bottomBarContentPadding(24.dp)),
-                    verticalArrangement = Arrangement.spacedBy(if (isIos) 32.dp else 16.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (theme.glass) 14.dp else if (isIos) 32.dp else 16.dp)
                 ) {
                     when (language) {
                         // One UI 8: Samsung Settings' grouped cards with coloured circle icons.
@@ -288,7 +288,22 @@ fun MenuScreen(
                         )
 
                         // iOS Settings groups have no headers; the icon squares take the accent colour (see ListRow).
-                        DesignLanguage.IOS_LIQUID_GLASS -> {
+                        DesignLanguage.IOS_LIQUID_GLASS -> if (theme.glass) {
+                            GlassMenuContent(
+                                favoriteCount = favoriteCount,
+                                trashedCount = trashedCount,
+                                internalFreeBytes = internalFreeBytes,
+                                internalTotalBytes = internalTotalBytes,
+                                appVersionName = appVersionName,
+                                onOpenFavorites = onOpenFavorites,
+                                onOpenTrash = onOpenTrash,
+                                onOpenDuplicates = onOpenDuplicates,
+                                onOpenDesign = openDesign,
+                                onOpenSettings = openSettings,
+                                onOpenStorage = openStorage,
+                                onOpenInfo = openInfo
+                            )
+                        } else {
                             ThemedListSection(
                                 rows = listOf(
                                     ListRow(strings.favorites, icon = Icons.Rounded.Favorite, value = "$favoriteCount", onClick = onOpenFavorites),
@@ -326,7 +341,7 @@ fun MenuScreen(
 
         if (isIos) {
             ThemedTopBar(
-                title = strings.settings,
+                title = if (theme.glass) strings.tabMenu else strings.settings,
                 hazeState = menuHaze,
                 modifier = Modifier.align(Alignment.TopCenter)
             )

@@ -19,7 +19,7 @@ import com.example.amoledgallery.ui.theme.ThemeState
  */
 object LauncherIcon {
 
-    private fun aliasFor(style: AppStyle): String = when (style) {
+    internal fun aliasFor(style: AppStyle): String = when (style) {
         AppStyle.SAMSUNG_ONEUI -> "LauncherOneUi"
         AppStyle.GOOGLE_EXPRESSIVE -> "LauncherGemini"
         AppStyle.IOS_LIQUID_GLASS -> "LauncherIos"

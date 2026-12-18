@@ -54,6 +54,7 @@ import com.example.amoledgallery.data.MediaRepository
 import com.example.amoledgallery.ui.design.HazeSource
 import com.example.amoledgallery.ui.design.ThemedTopBar
 import com.example.amoledgallery.ui.design.bottomBarContentPadding
+import com.example.amoledgallery.ui.design.glassmorphismCard
 import com.example.amoledgallery.ui.i18n.AppLanguage
 import com.example.amoledgallery.ui.i18n.LanguageState
 import com.example.amoledgallery.ui.i18n.strings
@@ -182,18 +183,22 @@ private fun ColumnScope.GeneralContent(
     onSetGraphicsQuality: (PerformanceProfile) -> Unit
 ) {
     val context = LocalContext.current
-    IosHeader(strings.language, first = true)
-    IosGroup {
-        AppLanguage.entries.forEachIndexed { index, appLanguage ->
-            if (index > 0) IosDivider()
-            IosCheckRow(appLanguage.displayName, checked = appLanguage == LanguageState.language) {
-                LanguageState.apply(appLanguage, context)
+    // Glassmorphism leaves out the language choice; the app follows its saved language.
+    val glass = LocalAppTheme.current.glass
+    if (!glass) {
+        IosHeader(strings.language, first = true)
+        IosGroup {
+            AppLanguage.entries.forEachIndexed { index, appLanguage ->
+                if (index > 0) IosDivider()
+                IosCheckRow(appLanguage.displayName, checked = appLanguage == LanguageState.language) {
+                    LanguageState.apply(appLanguage, context)
+                }
             }
         }
+        IosFooter(strings.languageFooterText)
     }
-    IosFooter(strings.languageFooterText)
 
-    IosHeader(strings.graphicsQuality)
+    IosHeader(strings.graphicsQuality, first = glass)
     IosGroup {
         PerformanceProfile.entries.forEachIndexed { index, tier ->
             if (index > 0) IosDivider()
@@ -459,12 +464,14 @@ private fun LegendEntry(color: Color, text: String) {
 
 @Composable
 private fun IosGroup(content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalAppTheme.current.palette
+    val theme = LocalAppTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(palette.surface),
+            .then(
+                if (theme.glass) Modifier.glassmorphismCard(RoundedCornerShape(26.dp))
+                else Modifier.clip(RoundedCornerShape(26.dp)).background(theme.palette.surface)
+            ),
         content = content
     )
 }
