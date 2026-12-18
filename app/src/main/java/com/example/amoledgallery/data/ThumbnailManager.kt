@@ -1,5 +1,8 @@
 package com.example.amoledgallery.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -47,12 +50,32 @@ class ThumbnailManager private constructor(private val context: Context) {
     @Volatile
     var quality: PerformanceProfile = PerformanceProfile.MEDIUM
 
+    /**
+     * Columns of the photo grid, set by the gallery as the user pinches. Snapshot state, so tiles
+     * recompose and ask for the matching size when it changes.
+     */
+    var gridColumns by mutableIntStateOf(4)
+
+    /** The narrow side of the screen: a tile is this divided by the column count. */
+    private val screenWidthPx: Int = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+
+    /**
+     * Thumbnail size in pixels: about as big as a grid tile really is on screen, so a tile isn't a small
+     * picture stretched up (which also magnifies its JPEG blocks). Snapped to [SIZE_STEPS], so nearby
+     * column counts share cache files. LOW, meant for weak phones, settles for half the tile size; every
+     * tier keeps at least its former fixed size.
+     */
     val thumbnailPx: Int
+        get() {
+            val tile = screenWidthPx / gridColumns.coerceIn(2, 6)
+            val wanted = maxOf(if (quality == PerformanceProfile.LOW) tile / 2 else tile, minimumPx)
+            return SIZE_STEPS.firstOrNull { it >= wanted } ?: SIZE_STEPS.last()
+        }
+
+    private val minimumPx: Int
         get() = when (quality) {
             PerformanceProfile.LOW -> 120
             PerformanceProfile.MEDIUM -> 160
-            // HIGH/ULTRA target stronger devices, which can afford visibly sharper grid tiles -
-            // especially once pinch-zoom shows fewer, larger columns (bigger tiles = more upscaling).
             PerformanceProfile.HIGH -> 220
             PerformanceProfile.ULTRA -> 320
         }
@@ -60,9 +83,9 @@ class ThumbnailManager private constructor(private val context: Context) {
     private val jpegQuality: Int
         get() = when (quality) {
             PerformanceProfile.LOW -> 60
-            PerformanceProfile.MEDIUM -> 70
-            PerformanceProfile.HIGH -> 80
-            PerformanceProfile.ULTRA -> 85
+            PerformanceProfile.MEDIUM -> 82
+            PerformanceProfile.HIGH -> 85
+            PerformanceProfile.ULTRA -> 90
         }
 
     @Volatile
@@ -98,11 +121,17 @@ class ThumbnailManager private constructor(private val context: Context) {
      * the stale file away once the new one is written.
      */
     fun getThumbnailFile(id: Long, dateModified: Long): File {
-        val jpg = cacheDir.resolve("${id}_${dateModified}_${thumbnailPx}.jpg")
-        if (jpg.exists()) return jpg
-        val webp = cacheDir.resolve("${id}_${dateModified}_${thumbnailPx}.webp")
-        if (webp.exists()) return webp
-        return jpg
+        val px = thumbnailPx
+        // A cached file at least this big serves as well: zooming out again after zooming in reuses the
+        // bigger thumbnail instead of making a smaller one.
+        for (size in SIZE_STEPS) {
+            if (size < px) continue
+            val jpg = cacheDir.resolve("${id}_${dateModified}_$size.jpg")
+            if (jpg.exists()) return jpg
+            val webp = cacheDir.resolve("${id}_${dateModified}_$size.webp")
+            if (webp.exists()) return webp
+        }
+        return cacheDir.resolve("${id}_${dateModified}_$px.jpg")
     }
 
     /**
@@ -319,6 +348,7 @@ class ThumbnailManager private constructor(private val context: Context) {
             // One directory listing instead of two stat calls per item: with thousands of items that are
             // almost all cached already, the old walk spent tens of seconds just delaying between hits.
             val px = thumbnailPx
+            val bigEnough = SIZE_STEPS.filter { it >= px }
             val cachedNames = cacheDir.list()?.toHashSet() ?: hashSetOf()
             for (item in items) {
                 if (!isActive) return@launch
@@ -326,8 +356,8 @@ class ThumbnailManager private constructor(private val context: Context) {
                     if (!isActive) return@launch
                     delay(200)
                 }
-                val base = "${item.id}_${item.dateModified}_$px"
-                if ("$base.jpg" in cachedNames || "$base.webp" in cachedNames) continue
+                val base = "${item.id}_${item.dateModified}_"
+                if (bigEnough.any { "$base$it.jpg" in cachedNames || "$base$it.webp" in cachedNames }) continue
                 getOrCreateThumbnailFile(item)
                 delay(batchDelayMs)
             }
@@ -359,6 +389,9 @@ class ThumbnailManager private constructor(private val context: Context) {
     }
 
     companion object {
+        /** The thumbnail sizes that are ever made; a 1080-px-wide phone uses 220 (5 columns) up to 540 (2). */
+        val SIZE_STEPS = intArrayOf(120, 160, 220, 320, 400, 540, 720)
+
         @Volatile
         private var instance: ThumbnailManager? = null
 

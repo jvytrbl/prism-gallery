@@ -31,10 +31,10 @@ data class MediaThumbnail(
  */
 class MediaThumbnailKeyer : Keyer<MediaThumbnail> {
     override fun key(data: MediaThumbnail, options: Options): String {
-        // The quality tier is part of the key because it determines the decoded resolution:
-        // requests are INEXACT, so without it a cached 120px LOW thumbnail would still be served
-        // after the user switches to ULTRA instead of being re-decoded at 320px.
-        val tier = com.example.amoledgallery.AmoledGalleryApp.performanceProfile.name
+        // The thumbnail size (from the quality tier and the grid's column count) is part of the key:
+        // requests are INEXACT, so without it a small thumbnail made for 5 columns would still be
+        // served after zooming in to 2 instead of being decoded at the bigger size.
+        val tier = com.example.amoledgallery.data.ThumbnailManager.getInstance(options.context).thumbnailPx.toString()
         return if (data.id != 0L) {
             "thumb_${data.id}_${data.dateModified}_${data.isVideo}_$tier"
         } else {
@@ -66,11 +66,13 @@ class MediaThumbnailFetcher(
         // devices) get HARDWARE bitmaps here; LOW/MEDIUM decode straight to cheap RGB_565.
         val quality = com.example.amoledgallery.AmoledGalleryApp.performanceProfile
         val useHardwareBitmap = quality == PerformanceProfile.HIGH || quality == PerformanceProfile.ULTRA
+        // MEDIUM decodes in full colour too: RGB_565's 32 shades of red and blue band and speckle visibly
+        // once tiles are big. Only LOW, for the weakest phones, keeps the half-size format.
         val decodeOptions = BitmapFactory.Options().apply {
-            inPreferredConfig = if (useHardwareBitmap) {
-                android.graphics.Bitmap.Config.HARDWARE
-            } else {
-                android.graphics.Bitmap.Config.RGB_565
+            inPreferredConfig = when {
+                useHardwareBitmap -> android.graphics.Bitmap.Config.HARDWARE
+                quality == PerformanceProfile.LOW -> android.graphics.Bitmap.Config.RGB_565
+                else -> android.graphics.Bitmap.Config.ARGB_8888
             }
         }
 

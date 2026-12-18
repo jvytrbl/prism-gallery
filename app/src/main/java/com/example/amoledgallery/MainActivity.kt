@@ -750,7 +750,9 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                                 onBack = { viewModel.closeTrash() },
                                 onItemClick = { _, index -> viewModel.openDetail(index, DetailSource.TRASH) },
                                 onRestoreAll = { viewModel.restoreAllTrash() },
-                                onEmptyTrash = { viewModel.emptyTrash() }
+                                onEmptyTrash = { viewModel.emptyTrash() },
+                                onRestoreItems = { items -> viewModel.restoreTrashItems(items) },
+                                onDeleteItems = { items -> viewModel.deleteTrashItemsPermanently(items) }
                             )
                             BottomEdgeFade(Modifier.align(Alignment.BottomCenter))
 
