@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,7 +86,9 @@ fun AmoledVideoPlayer(
     onShowControls: () -> Unit,
     onPlayingChange: (Boolean) -> Unit,
     onScrubbingChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Space under the scrubber, so it stays above whatever bar the viewer shows. */
+    controlsBottomPadding: Dp = 76.dp
 ) {
     if (!isActivePage) {
         // Offscreen page in HorizontalPager: Render static thumbnail without allocating ExoPlayer or MediaCodec
@@ -112,7 +115,8 @@ fun AmoledVideoPlayer(
         onShowControls = onShowControls,
         onPlayingChange = onPlayingChange,
         onScrubbingChange = onScrubbingChange,
-        modifier = modifier
+        modifier = modifier,
+        controlsBottomPadding = controlsBottomPadding
     )
 }
 
@@ -125,7 +129,8 @@ private fun ActiveVideoPlayer(
     onShowControls: () -> Unit,
     onPlayingChange: (Boolean) -> Unit,
     onScrubbingChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    controlsBottomPadding: Dp = 76.dp
 ) {
     val context = LocalContext.current
 
@@ -286,7 +291,7 @@ private fun ActiveVideoPlayer(
                         .align(Alignment.BottomCenter)
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(bottom = 76.dp)
+                        .padding(bottom = controlsBottomPadding)
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                 ) {

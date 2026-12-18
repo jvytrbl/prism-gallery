@@ -151,6 +151,33 @@ for (const f of ['editor', 'grade_effect', 'enhance_effect']) shaders[f] = { ver
       shots.sharpen_after = out;
     }
     {
+      // Sharpen must be visible in the editor, which shows a photo about 3x smaller than it is saved. Real
+      // photos are mostly soft, low-contrast texture (skin, leaves, fabric), not hard edges: build such a
+      // texture (detail of +/-6..12 levels at a 6..16 px scale), shrink it 3x like the preview, sharpen with
+      // the texel ratio (one step = one saved pixel) and measure how much the texture's contrast rises.
+      const W = 240, H = 192, f = 3;
+      const big = { w: W, h: H, px: new Uint8Array(W * H * 4) };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const t = 0.045 * Math.sin(x * 0.41 + 1.3 * Math.sin(y * 0.23)) * Math.sin(y * 0.37)
+          + 0.03 * Math.sin((x + 2 * y) * 0.83) + 0.025 * Math.sin((3 * x - y) * 0.29);
+        const base = [0.62, 0.48, 0.40];
+        for (let k = 0; k < 3; k++) big.px[(y * W + x) * 4 + k] = Math.round(Math.min(1, Math.max(0, base[k] + t * (1 - 0.2 * k))) * 255);
+        big.px[(y * W + x) * 4 + 3] = 255;
+      }
+      const sw = W / f, sh = H / f, px = new Uint8Array(sw * sh * 4);
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) for (let k = 0; k < 4; k++) { let s = 0; for (let dy = 0; dy < f; dy++) for (let dx = 0; dx < f; dx++) s += big.px[((f * y + dy) * W + f * x + dx) * 4 + k]; px[(y * sw + x) * 4 + k] = Math.round(s / (f * f)); }
+      const small = { w: sw, h: sh, px };
+      const std = (img) => { let s = 0, s2 = 0, n = 0; for (let y = 4; y < img.h - 4; y++) for (let x = 4; x < img.w - 4; x++) { const v = lum(img, x, y); s += v; s2 += v * v; n++; } const m = s / n; return Math.sqrt(s2 / n - m * m); };
+      const half = enh(small, 0.5, 0, 0, [1 / W, 1 / H]), out = enh(small, 1, 0, 0, [1 / W, 1 / H]);
+      const gain = (img) => std(img) / std(small);
+      check('sharpen is clearly visible on photo texture in a 1/3-size preview', gain(out) >= 1.35 && gain(half) >= 1.15,
+        `texture contrast x${gain(half).toFixed(2)} at 50, x${gain(out).toFixed(2)} at 100`);
+      // and the full-size export must not blow out: highest boost on the hard patch edges stays bounded
+      const ex = enh(scene, 1, 0, 0), dd = diff(ex, scene);
+      check('sharpen 100 on hard edges stays bounded (no heavy halos)', dd.max <= 90, `max change ${dd.max}`);
+      shots.sharpen_preview_before = small; shots.sharpen_preview_after = out;
+    }
+    {
       const out = enh(banded, 0, 0, 1);
       const maxStep = (img) => { let m = 0; for (let y = 20; y < 170; y++) for (let x = 1; x < img.w; x++) { const i = (y * img.w + x) * 4; m = Math.max(m, Math.abs(img.px[i + 2] - img.px[i - 2])); } return m; };
       // Distance from the smooth gradient the steps were cut from (blue channel: 0.3 + 0.3 t, shifted by the half step the quantising floor() removed). Dithering adds a
@@ -181,7 +208,7 @@ for (const f of ['editor', 'grade_effect', 'enhance_effect']) shaders[f] = { ver
     }
 
     // Contact sheet for a visual look.
-    const order = ['grade_identity', 'grade_exposure_up', 'grade_contrast_brightness', 'grade_bw', 'grade_warm_tint', 'grade_vignette_fade', 'grade_everything', 'sharpen_after', 'denoise_before', 'denoise_after', 'deband_before', 'deband_after'];
+    const order = ['grade_identity', 'grade_exposure_up', 'grade_contrast_brightness', 'grade_bw', 'grade_warm_tint', 'grade_vignette_fade', 'grade_everything', 'sharpen_after', 'sharpen_preview_before', 'sharpen_preview_after', 'denoise_before', 'denoise_after', 'deband_before', 'deband_after'];
     const cell = 320, rows = Math.ceil(order.length / 4);
     const sheet = document.createElement('canvas'); sheet.width = cell * 4; sheet.height = 250 * rows;
     const ctx = sheet.getContext('2d'); ctx.fillStyle = '#111'; ctx.fillRect(0, 0, sheet.width, sheet.height);

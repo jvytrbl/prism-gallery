@@ -1,4 +1,4 @@
-// The Adjust and Enhance tabs follow LivePaper's editor (Apache-2.0): setupAdjust / updateAdjustSlider /
+// The Filters, Adjust and Enhance tabs follow LivePaper's editor (Apache-2.0): setupAdjust / updateAdjustSlider /
 // Reset all, setupEnhance / analyseForAuto and hold-to-compare, rebuilt in Compose for Prism Gallery.
 
 package com.example.amoledgallery.ui.editor.color
@@ -75,12 +75,14 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
-enum class EditorTab { CROP, ADJUST, ENHANCE }
+enum class EditorTab { CROP, FILTERS, ADJUST, ENHANCE }
 
-/** Everything the Adjust and Enhance tabs edit, plus the tab and compare state. */
+/** Everything the Filters, Adjust and Enhance tabs edit, plus the tab and compare state. */
 @Stable
 class ColorEditState {
     var tab by mutableStateOf(EditorTab.CROP)
+    var preset by mutableStateOf(ColorGrade.Preset.NONE)
+    var intensity by mutableStateOf(1f)
     var adjust by mutableStateOf(ColorGrade())
     var enhance by mutableStateOf(Enhance())
     var selected by mutableStateOf(ColorGrade.Adjustment.EXPOSURE)
@@ -97,9 +99,18 @@ class ColorEditState {
     /** Longest side of what the export processes, for Enhance's preview strength; null until known. */
     var referenceLongestSide by mutableStateOf<Int?>(null)
 
-    val edit: ColorEdit get() = ColorEdit(adjust, enhance, if (autoOn) autoGrade else null)
+    val edit: ColorEdit get() = ColorEdit(adjust, enhance, if (autoOn) autoGrade else null, preset, intensity)
 
-    /** LivePaper's "Reset all": every Adjust slider back to 0 (auto-enhance and Enhance stay as they are). */
+    /** Picking a filter starts it at full strength (LivePaper's tiles do the same). */
+    fun choosePreset(p: ColorGrade.Preset) {
+        preset = p
+        intensity = 1f
+    }
+
+    /**
+     * "Reset all" on the Adjust tab: every Adjust slider back to 0. The filter (reset with its Original tile),
+     * auto-enhance and Enhance stay as they are.
+     */
     fun resetAll() {
         adjust = ColorGrade()
     }
@@ -207,14 +218,16 @@ fun BoxScope.CompareBadge(state: ColorEditState) {
 }
 
 /**
- * The editor's bottom area: the Crop / Adjust / Enhance switcher and the open tool's panel. [cropTools] is the
- * existing rotate / mirror / reset toolbar.
+ * The editor's bottom area: the Crop / Filters / Adjust / Enhance switcher and the open tool's panel.
+ * [picture] is the rotated / mirrored picture (for the filter thumbnails); [cropTools] is the existing rotate /
+ * mirror / reset toolbar.
  */
 @Composable
 fun EditorBottomArea(
     state: ColorEditState,
     item: MediaItem,
     previewSource: Bitmap?,
+    picture: Bitmap?,
     enabled: Boolean,
     cropTools: @Composable () -> Unit
 ) {
@@ -228,6 +241,7 @@ fun EditorBottomArea(
                 label = {
                     when (it) {
                         EditorTab.CROP -> colorStrings.tabCrop
+                        EditorTab.FILTERS -> colorStrings.tabFilters
                         EditorTab.ADJUST -> colorStrings.tabAdjust
                         EditorTab.ENHANCE -> colorStrings.tabEnhance
                     }
@@ -249,6 +263,7 @@ fun EditorBottomArea(
             ) { tab ->
                 when (tab) {
                     EditorTab.CROP -> cropTools()
+                    EditorTab.FILTERS -> FiltersPanel(state, picture, enabled)
                     EditorTab.ADJUST -> AdjustPanel(state, enabled)
                     EditorTab.ENHANCE -> EnhancePanel(state, item, previewSource, enabled)
                 }
@@ -283,7 +298,7 @@ private fun EditorDarkPalette(content: @Composable () -> Unit) {
 
 /** The panel surface, following EditorToolbar: tonal card on Google, Liquid Glass on iOS, plain elsewhere. */
 @Composable
-private fun EditorPanel(content: @Composable () -> Unit) {
+internal fun EditorPanel(content: @Composable () -> Unit) {
     val theme = LocalAppTheme.current
     val palette = theme.palette
     Box(
@@ -426,7 +441,7 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun CompareHint() {
+internal fun CompareHint() {
     Text(
         colorStrings.holdToCompare,
         color = LocalAppTheme.current.palette.textMuted,

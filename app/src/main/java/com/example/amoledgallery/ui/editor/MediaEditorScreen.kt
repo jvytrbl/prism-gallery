@@ -340,7 +340,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                 CompareBadge(colorState)
             }
 
-            EditorBottomArea(colorState, item, source, enabled = !saving && preview != null) {
+            EditorBottomArea(colorState, item, source, transformed, enabled = !saving && preview != null) {
                 EditorToolbar(
                     enabled = !saving && preview != null,
                     onRotate = ::rotate,

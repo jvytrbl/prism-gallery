@@ -2,7 +2,8 @@
 // Copyright 2026 codeg0blin. Original: Enhance.kt. Changes for Prism Gallery: new package, the kernel's
 // texel step can be scaled for downscaled previews ([Enhance.texelFor]), and the Media3 effect samples with
 // high precision where the GPU offers it (half-float texture coordinates cannot address single pixels of a
-// 4K frame).
+// 4K frame). Sharpen was made stronger: a second, 2-pixel unsharp mask, a lower grain threshold and a cap
+// against halos, so it stays visible in a preview that is smaller than the saved picture.
 
 package com.example.amoledgallery.ui.editor.color
 
@@ -72,12 +73,23 @@ data class Enhance(
                 float ws = 1.0 + w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8;
                 vec3 base = mix(c, acc / ws, uDenoise);
 
-                // Sharpen: unsharp mask with "coring": differences too small to
-                // be real detail (grain) are left alone; edges get crisper.
-                vec3 detail = base - box;
-                float core = 0.03 + 0.04 * uDenoise;
-                detail *= smoothstep(core, core * 2.5, length(detail));
-                base += detail * (uSharpen * 1.8);
+                // Sharpen: two unsharp masks, a fine one (1 px) and a medium one
+                // (2 px ring), so texture still gets crisper when the photo is shown
+                // smaller than it is saved. Only differences below ~2 levels (the
+                // grain floor) are left alone; the boost is capped against halos.
+                vec3 sharp = vec3(0.0);
+                if (uSharpen > 0.001) {
+                    vec2 ex = dx * 2.0; vec2 ey = dy * 2.0;
+                    vec3 ring = SAMPLE(uv - ex) + SAMPLE(uv + ex) + SAMPLE(uv - ey) + SAMPLE(uv + ey)
+                        + SAMPLE(uv - ex - ey) + SAMPLE(uv + ex - ey) + SAMPLE(uv - ex + ey) + SAMPLE(uv + ex + ey);
+                    float core = 0.006 + 0.04 * uDenoise;
+                    vec3 fine = base - box;
+                    fine *= smoothstep(core, core * 2.5, length(fine));
+                    vec3 mid = base - (c + ring) / 9.0;
+                    mid *= smoothstep(core, core * 2.5, length(mid));
+                    sharp = clamp((fine * 1.6 + mid * 1.1) * uSharpen, -0.2, 0.2);
+                }
+                base += sharp;
 
                 // De-band: look ~14 px away in 4 directions (randomly rotated per
                 // pixel). If all are almost the same colour, this is a smooth

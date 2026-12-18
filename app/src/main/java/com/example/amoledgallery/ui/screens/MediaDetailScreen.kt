@@ -275,6 +275,7 @@ fun MediaDetailScreen(
     val theme = LocalAppTheme.current
     val palette = theme.palette
     val language = theme.language
+    val showFilmstrip = !viewOnly && !trashMode && language == DesignLanguage.SAMSUNG_ONEUI && mediaList.size > 1
     val detailHaze = remember { HazeState() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -565,7 +566,9 @@ fun MediaDetailScreen(
                         onShowControls = { showControls = true },
                         onPlayingChange = { videoPlaying = it },
                         onScrubbingChange = { videoScrubbing = it },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        // One UI's filmstrip sits above the toolbar: lift the scrubber over it too.
+                        controlsBottomPadding = if (showFilmstrip) 76.dp + FILMSTRIP_HEIGHT else 76.dp
                     )
                 } else {
                     // The sharp full-size version is only loaded once the photo is zoomed, so swiping through
@@ -636,7 +639,7 @@ fun MediaDetailScreen(
                     DetailViewOnlyBar(language, lightChrome, detailHaze, actions)
                 } else if (trashMode) {
                     DetailTrashBar(language, lightChrome, detailHaze, actions)
-                } else if (language == DesignLanguage.SAMSUNG_ONEUI && mediaList.size > 1) {
+                } else if (showFilmstrip) {
                     // One UI: the strip of neighbouring photos above the toolbar.
                     Column(modifier = Modifier.fillMaxWidth()) {
                         OneUiFilmstrip(mediaList, pagerState)
@@ -887,6 +890,8 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     else -> null
 }
 
+private val FILMSTRIP_HEIGHT = 62.dp
+
 /**
  * One UI's filmstrip: small thumbnails of the neighbouring photos with the current one larger and outlined.
  * Tapping a thumbnail opens it; sliding the strip flips through the photos as it passes them.
@@ -927,7 +932,7 @@ private fun OneUiFilmstrip(mediaList: List<MediaItem>, pagerState: androidx.comp
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp),
+            .height(FILMSTRIP_HEIGHT),
         contentAlignment = Alignment.Center
     ) {
         val side = (maxWidth - itemWidth) / 2
