@@ -1,5 +1,8 @@
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -294,9 +297,8 @@ private fun AppearanceContent() {
     var showCustomEditor by remember { mutableStateOf(false) }
 
     SectionLabel(strings.design)
-    ChoiceList(DesignLanguage.entries, currentLanguage, { it.displayName }, { strings.designDescription(it) }) { language ->
-        val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-        ThemeState.apply(language, preset, context = context)
+    ChoiceList(AppStyle.entries, AppStyle.current, { it.displayName }, { it.description(strings::designDescription) }) { style ->
+        ThemeState.applyStyle(style, lightMode, context)
     }
     Footer(strings.designFooterText)
     SectionLabel(strings.appearanceModeHeader)

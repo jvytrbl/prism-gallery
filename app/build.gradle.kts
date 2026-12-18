@@ -80,6 +80,9 @@ android {
     testOptions {
         // Shader export and math tests load classes that reference android.* (never called).
         unitTests.isReturnDefaultValues = true
+        // Each test class in its own JVM: layoutlib only draws Coil-loaded images for the first screen in a JVM,
+        // so the Paparazzi photo-grid screenshots each live in their own class.
+        unitTests.all { it.forkEvery = 1 }
     }
 
     packaging {

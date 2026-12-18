@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 private const val THEME_PREFS_NAME = "amoled_gallery_theme"
 private const val KEY_DESIGN_LANGUAGE = "design_language"
 private const val KEY_PALETTE_ID = "palette_id"
+private const val KEY_GLASSMORPHISM = "glassmorphism"
 private const val KEY_CUSTOM_BG = "custom_background"
 private const val KEY_CUSTOM_ON_BG = "custom_onBackground"
 private const val KEY_CUSTOM_TEXT_MUTED = "custom_textMuted"
@@ -24,7 +25,9 @@ private const val KEY_CUSTOM_OVERLAY_SCRIM = "custom_overlayScrim"
 data class AppTheme(
     val language: DesignLanguage,
     val palette: AppColorPalette,
-    val shapes: AppShapeTokens
+    val shapes: AppShapeTokens,
+    /** Glassmorphism on top of [language] (iOS Liquid Glass); see Glassmorphism.kt. */
+    val glass: Boolean = false
 )
 
 val LocalAppTheme = compositionLocalOf {
@@ -64,7 +67,17 @@ object ThemeState {
     var shapes by mutableStateOf(shapeTokensFor(DesignLanguage.SAMSUNG_ONEUI))
         private set
 
-    fun currentTheme(): AppTheme = AppTheme(designLanguage, palette, shapes)
+    /** Glassmorphism, layered on iOS Liquid Glass (see Glassmorphism.kt). */
+    var glassmorphism by mutableStateOf(false)
+        internal set
+
+    fun currentTheme(): AppTheme = AppTheme(designLanguage, palette, shapes, glassmorphism && designLanguage == DesignLanguage.IOS_LIQUID_GLASS)
+
+    /** Turns Glassmorphism on or off; the caller then applies a palette, which persists both. */
+    fun setGlassmorphism(on: Boolean, context: Context? = null) {
+        glassmorphism = on
+        context?.getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY_GLASSMORPHISM, on)?.apply()
+    }
 
     /** Reads the persisted design language/palette (or the OneUI default) at app start. */
     fun load(context: Context) {
@@ -73,6 +86,7 @@ object ThemeState {
             ?.let { runCatching { DesignLanguage.valueOf(it) }.getOrNull() }
             ?: DesignLanguage.SAMSUNG_ONEUI
         val savedPaletteId = prefs.getString(KEY_PALETTE_ID, null)
+        glassmorphism = prefs.getBoolean(KEY_GLASSMORPHISM, false)
 
         val resolved = if (savedPaletteId == CUSTOM_PALETTE_ID) {
             val fallback = presetsFor(language).first()
@@ -100,7 +114,7 @@ object ThemeState {
         val live = newPalette.withReadableAccent()
         designLanguage = language
         palette = live
-        shapes = shapeTokensFor(language)
+        shapes = shapeTokensFor(language, glassmorphism)
         background = live.background
         onBackground = live.onBackground
         textMuted = live.textMuted

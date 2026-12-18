@@ -72,7 +72,8 @@ import android.graphics.RenderEffect as AndroidRenderEffect
 internal fun liquidRefractionEnabled(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         glassEnabled() &&
-        LocalAppTheme.current.language == DesignLanguage.IOS_LIQUID_GLASS
+        LocalAppTheme.current.language == DesignLanguage.IOS_LIQUID_GLASS &&
+        !LocalAppTheme.current.glass
 
 /** The recorded content of one backdrop source and where it sits on screen. */
 internal class LiquidBackdrop(val layer: GraphicsLayer) {

@@ -1,5 +1,8 @@
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +54,7 @@ import com.example.amoledgallery.data.MediaRepository
 import com.example.amoledgallery.ui.design.HazeSource
 import com.example.amoledgallery.ui.design.ThemedTopBar
 import com.example.amoledgallery.ui.design.bottomBarContentPadding
+import com.example.amoledgallery.ui.design.glassmorphismCard
 import com.example.amoledgallery.ui.i18n.AppLanguage
 import com.example.amoledgallery.ui.i18n.LanguageState
 import com.example.amoledgallery.ui.i18n.strings
@@ -129,12 +133,11 @@ private fun ColumnScope.AppearanceContent() {
 
     IosHeader(strings.design, first = true)
     IosGroup {
-        DesignLanguage.entries.forEachIndexed { index, language ->
+        AppStyle.entries.forEachIndexed { index, style ->
             if (index > 0) IosDivider()
-            IosCheckRow(language.displayName, checked = language == currentLanguage) {
-                // Keep the current light/dark mode when switching design language.
-                val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-                ThemeState.apply(language, preset, context = context)
+            IosCheckRow(style.displayName, checked = style == AppStyle.current) {
+                // Keep the current light/dark mode when switching design.
+                ThemeState.applyStyle(style, lightMode, context)
             }
         }
     }
@@ -180,18 +183,22 @@ private fun ColumnScope.GeneralContent(
     onSetGraphicsQuality: (PerformanceProfile) -> Unit
 ) {
     val context = LocalContext.current
-    IosHeader(strings.language, first = true)
-    IosGroup {
-        AppLanguage.entries.forEachIndexed { index, appLanguage ->
-            if (index > 0) IosDivider()
-            IosCheckRow(appLanguage.displayName, checked = appLanguage == LanguageState.language) {
-                LanguageState.apply(appLanguage, context)
+    // Glassmorphism leaves out the language choice; the app follows its saved language.
+    val glass = LocalAppTheme.current.glass
+    if (!glass) {
+        IosHeader(strings.language, first = true)
+        IosGroup {
+            AppLanguage.entries.forEachIndexed { index, appLanguage ->
+                if (index > 0) IosDivider()
+                IosCheckRow(appLanguage.displayName, checked = appLanguage == LanguageState.language) {
+                    LanguageState.apply(appLanguage, context)
+                }
             }
         }
+        IosFooter(strings.languageFooterText)
     }
-    IosFooter(strings.languageFooterText)
 
-    IosHeader(strings.graphicsQuality)
+    IosHeader(strings.graphicsQuality, first = glass)
     IosGroup {
         PerformanceProfile.entries.forEachIndexed { index, tier ->
             if (index > 0) IosDivider()
@@ -457,12 +464,14 @@ private fun LegendEntry(color: Color, text: String) {
 
 @Composable
 private fun IosGroup(content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalAppTheme.current.palette
+    val theme = LocalAppTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(palette.surface),
+            .then(
+                if (theme.glass) Modifier.glassmorphismCard(RoundedCornerShape(26.dp))
+                else Modifier.clip(RoundedCornerShape(26.dp)).background(theme.palette.surface)
+            ),
         content = content
     )
 }

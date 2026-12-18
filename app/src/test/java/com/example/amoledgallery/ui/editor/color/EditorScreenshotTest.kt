@@ -40,7 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Screenshots of the editor's bottom area (Crop / Filters / Adjust / Enhance) in all four design styles, to look for
+ * Screenshots of the editor's bottom area (Crop / Filters / Adjust / Enhance) in all five design styles, to look for
  * layout problems. Record with `./gradlew recordPaparazziDebug`; the images land in app/src/test/snapshots.
  */
 class EditorScreenshotTest {
@@ -69,7 +69,7 @@ class EditorScreenshotTest {
 
     private val item = MediaItem(id = 1, uri = android.net.Uri.EMPTY, isVideo = true, dateAdded = 0)
 
-    private fun shoot(language: DesignLanguage, tab: EditorTab, german: Boolean = false) {
+    private fun shoot(language: DesignLanguage, tab: EditorTab, german: Boolean = false, glass: Boolean = false) {
         val state = ColorEditState().apply {
             this.tab = tab
             adjust = ColorGrade(exposure = 0.25f, contrast = -0.4f, vignette = 0.3f)
@@ -82,8 +82,10 @@ class EditorScreenshotTest {
             intensity = 0.6f
         }
         setLanguage(if (german) AppLanguage.GERMAN else AppLanguage.ENGLISH)
-        val theme = AppTheme(language, presetsFor(language).first(), shapeTokensFor(language))
-        paparazzi.snapshot(name = "${language.name.lowercase()}_${tab.name.lowercase()}${if (german) "_de" else ""}") {
+        com.example.amoledgallery.ui.theme.ThemeState.glassmorphism = glass
+        val theme = AppTheme(language, presetsFor(language).first(), shapeTokensFor(language, glass), glass)
+        val name = if (glass) "glassmorphism" else language.name.lowercase()
+        paparazzi.snapshot(name = "${name}_${tab.name.lowercase()}${if (german) "_de" else ""}") {
             CompositionLocalProvider(LocalAppTheme provides theme, LocalGraphicsQuality provides PerformanceProfile.HIGH, LocalInspectionMode provides true) {
                 MaterialTheme(colorScheme = darkColorScheme(primary = theme.palette.accent)) {
                     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -107,6 +109,9 @@ class EditorScreenshotTest {
     @Test fun hyperOsFilters() = shoot(DesignLanguage.XIAOMI_HYPEROS, EditorTab.FILTERS)
     @Test fun googleFilters() = shoot(DesignLanguage.GOOGLE_EXPRESSIVE, EditorTab.FILTERS)
     @Test fun oneUiFiltersGerman() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.FILTERS, german = true)
+
+    @Test fun glassFilters() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.FILTERS, glass = true)
+    @Test fun glassAdjust() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.ADJUST, glass = true)
 
     @Test fun oneUiCrop() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.CROP)
     @Test fun oneUiAdjust() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.ADJUST)

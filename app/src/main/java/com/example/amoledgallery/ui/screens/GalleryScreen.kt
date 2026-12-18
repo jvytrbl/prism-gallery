@@ -176,7 +176,7 @@ fun GalleryScreen(
     // iOS Photos shows its library in chronological order: oldest first, the newest photo last. The grid,
     // drag selection and the fullscreen viewer all work on this displayed order.
     val displayItems = remember(items, isIos) { if (isIos) items.asReversed() else items }
-    val screenTitle = if (isIos && onBackClick == null) strings.tabLibrary else title
+    val screenTitle = if (isIos && onBackClick == null && !theme.glass) strings.tabLibrary else title
     val countText = if (isIos) strings.objects(items.size) else strings.items(items.size)
     // While the fullscreen viewer covers everything, the grid below it is not drawn at all.
     var gridCoveredByViewer by remember { mutableStateOf(false) }
@@ -290,7 +290,7 @@ fun GalleryScreen(
             var viewMenuAnchor by remember { mutableStateOf<Rect?>(null) }
 
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val iosHeaderHeight = statusBarTop + 84.dp
+            val iosHeaderHeight = statusBarTop + if (theme.glass) GLASS_HEADER_HEIGHT else 84.dp
             val bottomPadding = bottomBarContentPadding(extra = 12.dp)
 
             // Compose's low-level long-press-drag detector (used for selection) and each tile's
@@ -463,7 +463,17 @@ fun GalleryScreen(
             var selectionMenuOpen by remember { mutableStateOf(false) }
             var selectionMenuAnchor by remember { mutableStateOf<Rect?>(null) }
 
-            if (isIos && onBackClick == null) {
+            if (theme.glass && onBackClick == null && !isSelectionMode) {
+                GlassPicturesHeader(
+                    title = screenTitle,
+                    subtitle = countText,
+                    hazeState = gridHaze,
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = onFilterSelected,
+                    onOpenOptions = openViewMenu,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            } else if (isIos && onBackClick == null) {
                 // iOS keeps the Mediathek title while selecting; only its buttons change.
                 IosTitleOverlay(
                     title = screenTitle,
@@ -541,11 +551,11 @@ fun GalleryScreen(
                 onDismissRequest = { viewMenuOpen = false },
                 anchorBounds = viewMenuAnchor,
                 entries = buildList {
-                    if (language == DesignLanguage.SAMSUNG_ONEUI) {
+                    if (language == DesignLanguage.SAMSUNG_ONEUI || theme.glass) {
                         add(MenuEntry(strings.select) { onEnterSelection() })
                     }
-                    // One UI keeps its filters in the ⋮ popup, iOS in the filter button's menu.
-                    if (onFilterSelected != null && (language == DesignLanguage.SAMSUNG_ONEUI || isIos || language == DesignLanguage.GOOGLE_EXPRESSIVE)) {
+                    // One UI keeps its filters in the ⋮ popup, iOS in the filter button's menu (Glassmorphism: chips).
+                    if (onFilterSelected != null && !theme.glass && (language == DesignLanguage.SAMSUNG_ONEUI || isIos || language == DesignLanguage.GOOGLE_EXPRESSIVE)) {
                         MediaFilter.entries.forEach { filter ->
                             add(MenuEntry(filter.displayLabel, checked = filter == selectedFilter) { onFilterSelected(filter) })
                         }

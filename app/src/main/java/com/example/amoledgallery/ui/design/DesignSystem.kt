@@ -87,7 +87,8 @@ val LocalGraphicsQuality = compositionLocalOf { AmoledGalleryApp.performanceProf
 fun glassEnabled(): Boolean {
     val quality = LocalGraphicsQuality.current
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        (quality == PerformanceProfile.HIGH || quality == PerformanceProfile.ULTRA)
+        (quality == PerformanceProfile.HIGH || quality == PerformanceProfile.ULTRA ||
+            (quality == PerformanceProfile.MEDIUM && LocalAppTheme.current.glass))
 }
 
 /** ULTRA-only flourishes: continuously animated waves, refraction sheen, parallax. */
@@ -119,6 +120,7 @@ data class GlassSpec(
 @ReadOnlyComposable
 fun barGlass(): GlassSpec {
     val theme = LocalAppTheme.current
+    if (theme.glass) return glassmorphismBarGlass()
     val light = theme.palette.isLight
     return when (theme.language) {
         DesignLanguage.SAMSUNG_ONEUI -> GlassSpec(
@@ -159,6 +161,7 @@ fun Modifier.glass(
     mask: Brush? = null
 ): Modifier {
     val theme = LocalAppTheme.current
+    if (theme.glass) return glassmorphismGlass(shape, spec, state, mask)
     // iOS controls (buttons, capsules, the tab bar) are Liquid Glass: refraction instead of frosting, and a
     // touch response. Large frosted surfaces - dialogs, sheets, menus, masked bars - keep their blur.
     if (theme.language == DesignLanguage.IOS_LIQUID_GLASS && spec.rim == GlassRim.Liquid && spec.blur <= 16.dp && mask == null) {
@@ -281,6 +284,7 @@ private fun Modifier.frostedGlassRim(shape: Shape, rim: GlassRim, light: Boolean
 fun Modifier.screenBackground(): Modifier {
     val theme = LocalAppTheme.current
     val palette = theme.palette
+    if (theme.glass) return glassmorphismBackground()
     return if (theme.language == DesignLanguage.GOOGLE_EXPRESSIVE) {
         this
             .background(palette.background)

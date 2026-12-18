@@ -284,7 +284,7 @@ fun presetsFor(language: DesignLanguage): List<AppColorPalette> = when (language
         GeminiLight.variant("expressive_light_violet", "Gemini Hell Violett", Color(0xFF8430CE)),
         GeminiLight.variant("expressive_light_amber", "Gemini Hell Grün", Color(0xFF188038))
     )
-    DesignLanguage.IOS_LIQUID_GLASS -> listOf(
+    DesignLanguage.IOS_LIQUID_GLASS -> if (ThemeState.glassmorphism) glassmorphismPresets else listOf(
         IosDark,
         IosDark.variant("glass_purple", "Glass Lila", Color(0xFFBF5AF2)),
         IosDark.variant("glass_mint", "Glass Mint", Color(0xFF63E6E2)),

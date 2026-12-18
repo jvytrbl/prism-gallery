@@ -1,4 +1,7 @@
 package com.example.amoledgallery.ui.screens
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import com.example.amoledgallery.ui.i18n.AppLanguage
 import com.example.amoledgallery.ui.i18n.LanguageState
 import com.example.amoledgallery.ui.i18n.strings
@@ -245,7 +248,7 @@ fun MenuScreen(
                             }
                         )
                         .padding(bottom = bottomBarContentPadding(24.dp)),
-                    verticalArrangement = Arrangement.spacedBy(if (isIos) 32.dp else 16.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (theme.glass) 14.dp else if (isIos) 32.dp else 16.dp)
                 ) {
                     when (language) {
                         // One UI 8: Samsung Settings' grouped cards with coloured circle icons.
@@ -285,7 +288,22 @@ fun MenuScreen(
                         )
 
                         // iOS Settings groups have no headers; the icon squares take the accent colour (see ListRow).
-                        DesignLanguage.IOS_LIQUID_GLASS -> {
+                        DesignLanguage.IOS_LIQUID_GLASS -> if (theme.glass) {
+                            GlassMenuContent(
+                                favoriteCount = favoriteCount,
+                                trashedCount = trashedCount,
+                                internalFreeBytes = internalFreeBytes,
+                                internalTotalBytes = internalTotalBytes,
+                                appVersionName = appVersionName,
+                                onOpenFavorites = onOpenFavorites,
+                                onOpenTrash = onOpenTrash,
+                                onOpenDuplicates = onOpenDuplicates,
+                                onOpenDesign = openDesign,
+                                onOpenSettings = openSettings,
+                                onOpenStorage = openStorage,
+                                onOpenInfo = openInfo
+                            )
+                        } else {
                             ThemedListSection(
                                 rows = listOf(
                                     ListRow(strings.favorites, icon = Icons.Rounded.Favorite, value = "$favoriteCount", onClick = onOpenFavorites),
@@ -323,7 +341,7 @@ fun MenuScreen(
 
         if (isIos) {
             ThemedTopBar(
-                title = strings.settings,
+                title = if (theme.glass) strings.tabMenu else strings.settings,
                 hazeState = menuHaze,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
@@ -498,27 +516,26 @@ private fun SettingsSheet(
             Column(modifier = Modifier.sectionAnchor(SettingsSection.DESIGN)) {
                 ThemedSectionHeader(strings.design)
                 ThemedCard(inSheet = true) {
-                    DesignLanguage.entries.forEachIndexed { index, language ->
+                    AppStyle.entries.forEachIndexed { index, style ->
                         if (index > 0) Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
-                                    // Keep the current light/dark mode when switching design language.
-                                    val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-                                    ThemeState.apply(language, preset, context = context)
+                                    // Keep the current light/dark mode when switching design.
+                                    ThemeState.applyStyle(style, lightMode, context)
                                 }
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(language.displayName, color = palette.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Text(style.displayName, color = palette.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(strings.designDescription(language), color = palette.textMuted, fontSize = 13.sp, lineHeight = 17.sp)
+                                Text(style.description(strings::designDescription), color = palette.textMuted, fontSize = 13.sp, lineHeight = 17.sp)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            ThemedRadioIndicator(selected = language == currentLanguage)
+                            ThemedRadioIndicator(selected = style == AppStyle.current)
                         }
                     }
                 }

@@ -781,7 +781,7 @@ fun AlbumsScreen(
                             // Gemini's bar fades out 28dp below itself; the first row starts below that fade.
                             isInsideAlbum && language == DesignLanguage.GOOGLE_EXPRESSIVE -> statusBarTop + 96.dp
                             isInsideAlbum -> statusBarTop + 68.dp
-                            language == DesignLanguage.IOS_LIQUID_GLASS -> statusBarTop + 76.dp
+                            language == DesignLanguage.IOS_LIQUID_GLASS -> statusBarTop + if (theme.glass) GLASS_ALBUMS_HEADER_HEIGHT else 76.dp
                             else -> 0.dp
                         },
                         bottom = bottomBarContentPadding(16.dp)
@@ -1213,7 +1213,22 @@ fun AlbumsScreen(
                         .albumNavTransition(language, { navProgress.value }, { navDirection[0] }, forcedNavProgress)
                 )
             }
-            if (!isInsideAlbum && language == DesignLanguage.IOS_LIQUID_GLASS && !albumSearchOpen) {
+            if (!isInsideAlbum && theme.glass && !albumSearchOpen) {
+                GlassAlbumsHeader(
+                    title = strings.tabAlbums,
+                    subtitle = strings.albums(albums.size),
+                    hazeState = albumsHaze,
+                    onSearch = { albumSearchOpen = true },
+                    onCreate = { showCreateDialog = true },
+                    onMenu = { anchor ->
+                        menuAnchor = anchor
+                        showMenu = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .albumNavTransition(language, { navProgress.value }, { navDirection[0] }, forcedNavProgress)
+                )
+            } else if (!isInsideAlbum && language == DesignLanguage.IOS_LIQUID_GLASS && !albumSearchOpen) {
                 ThemedTopBar(
                     title = strings.tabAlbums,
                     hazeState = albumsHaze,
@@ -2273,7 +2288,9 @@ private fun AlbumTile(
         }
 
         // iOS 26 Photos: a large rounded cover with the album name set in white on the photo itself.
-        DesignLanguage.IOS_LIQUID_GLASS -> {
+        DesignLanguage.IOS_LIQUID_GLASS -> if (theme.glass) {
+            GlassAlbumTile(album.name, countText, compact, interaction, clickModifier, modifier) { shape -> AlbumCover(album, shape) }
+        } else {
             val shape = RoundedCornerShape(if (compact) 16.dp else 24.dp)
             Box(
                 modifier = modifier
