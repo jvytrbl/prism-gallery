@@ -1,16 +1,17 @@
-Prism Gallery (fork with Adjust and Enhance)
-============================================
+Prism Gallery (fork with Filters, Adjust and Enhance)
+====================================================
 
 Prism Gallery is licensed under the GNU General Public License v3.0 (see LICENSE).
 
-This fork adds the editor's Adjust and Enhance tools, adapted from LivePaper (Apache-2.0):
+This fork adds the editor's Filters, Adjust and Enhance tools, adapted from LivePaper (Apache-2.0):
 https://github.com/jvytrbl/video-live-wallpaper
 
 Adapted parts (each file carries a header comment saying so):
 - app/src/main/java/com/example/amoledgallery/ui/editor/color/ColorGrade.kt   (from ColorGrade.kt)
 - app/src/main/java/com/example/amoledgallery/ui/editor/color/Enhance.kt      (from Enhance.kt)
 - app/src/main/java/com/example/amoledgallery/ui/editor/color/ColorEditRenderer.kt,
-  ColorEditPipeline.kt and ColorEditPanels.kt  (follow VideoFrameRenderer.kt and EditorActivity.kt)
+  ColorEditPipeline.kt, ColorEditPanels.kt and ColorEditFilters.kt
+  (follow VideoFrameRenderer.kt and EditorActivity.kt)
 - app/src/test/java/com/example/amoledgallery/ui/editor/color/ColorGradeTest.kt and EnhanceTest.kt
 
 Apache-2.0 code may be included in a GPL-3.0 project. The Apache License 2.0 is in LICENSES/Apache-2.0.txt.

@@ -3,13 +3,16 @@ package com.example.amoledgallery.ui.i18n
 import com.example.amoledgallery.ui.editor.color.ColorGrade
 
 /**
- * Texts of the editor's Adjust and Enhance tools. Kept apart from [AppStrings] so that updates of the main
+ * Texts of the editor's Filters, Adjust and Enhance tools. Kept apart from [AppStrings] so that updates of the main
  * strings file from upstream merge without conflicts; switches language together with [strings].
  */
 interface EditorColorStrings {
     val tabCrop: String
+    val tabFilters: String
     val tabAdjust: String
     val tabEnhance: String
+    fun filter(p: ColorGrade.Preset): String
+    val intensity: String
     fun adjustment(a: ColorGrade.Adjustment): String
     val resetAll: String
     val autoEnhance: String
@@ -30,6 +33,7 @@ val colorStrings: EditorColorStrings
 
 object EnglishEditorColorStrings : EditorColorStrings {
     override val tabCrop = "Crop"
+    override val tabFilters = "Filters"
     override val tabAdjust = "Adjust"
     override val tabEnhance = "Enhance"
     override fun adjustment(a: ColorGrade.Adjustment) = when (a) {
@@ -44,6 +48,16 @@ object EnglishEditorColorStrings : EditorColorStrings {
         ColorGrade.Adjustment.VIGNETTE -> "Vignette"
         ColorGrade.Adjustment.FADE -> "Fade"
     }
+    override fun filter(p: ColorGrade.Preset) = when (p) {
+        ColorGrade.Preset.NONE -> "Original"
+        ColorGrade.Preset.BW -> "B&W"
+        ColorGrade.Preset.NOIR -> "Noir"
+        ColorGrade.Preset.WARM -> "Warm"
+        ColorGrade.Preset.COOL -> "Cool"
+        ColorGrade.Preset.VINTAGE -> "Vintage"
+        ColorGrade.Preset.FADE -> "Fade"
+    }
+    override val intensity = "Intensity"
     override val resetAll = "Reset all"
     override val autoEnhance = "Auto-enhance"
     override val autoEnhanceHint = "Balances exposure, contrast and color"
@@ -60,6 +74,7 @@ object EnglishEditorColorStrings : EditorColorStrings {
 
 object GermanEditorColorStrings : EditorColorStrings {
     override val tabCrop = "Zuschneiden"
+    override val tabFilters = "Filter"
     override val tabAdjust = "Anpassen"
     override val tabEnhance = "Verbessern"
     override fun adjustment(a: ColorGrade.Adjustment) = when (a) {
@@ -74,6 +89,16 @@ object GermanEditorColorStrings : EditorColorStrings {
         ColorGrade.Adjustment.VIGNETTE -> "Vignette"
         ColorGrade.Adjustment.FADE -> "Verblassen"
     }
+    override fun filter(p: ColorGrade.Preset) = when (p) {
+        ColorGrade.Preset.NONE -> "Original"
+        ColorGrade.Preset.BW -> "S/W"
+        ColorGrade.Preset.NOIR -> "Noir"
+        ColorGrade.Preset.WARM -> "Warm"
+        ColorGrade.Preset.COOL -> "Kühl"
+        ColorGrade.Preset.VINTAGE -> "Vintage"
+        ColorGrade.Preset.FADE -> "Verblasst"
+    }
+    override val intensity = "Stärke"
     override val resetAll = "Alles zurücksetzen"
     override val autoEnhance = "Automatisch verbessern"
     override val autoEnhanceHint = "Gleicht Belichtung, Kontrast und Farben aus"

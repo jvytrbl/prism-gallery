@@ -1,7 +1,7 @@
 // Adapted from LivePaper (Apache-2.0), https://github.com/jvytrbl/video-live-wallpaper
-// Copyright 2026 codeg0blin. Original: ColorGrade.kt. Changes for Prism Gallery: new package, the filter
-// presets were left out, adjustment labels are translated in EditorColorStrings, and the CPU mirror got a
-// variant that grades a cropped region in place (the fallback when OpenGL is unavailable).
+// Copyright 2026 codeg0blin. Original: ColorGrade.kt. Changes for Prism Gallery: new package, adjustment and
+// filter names are translated in EditorColorStrings, and the CPU mirror got a variant that grades a cropped
+// region in place (the fallback when OpenGL is unavailable).
 
 package com.example.amoledgallery.ui.editor.color
 
@@ -146,6 +146,22 @@ data class ColorGrade(
         exposure, brightness, contrast, shadows, highlights,
         saturation, warmth, tint, vignette, fade,
     )
+
+    /** A filter: a ready-made look, applied at an intensity of 0..1 under the user's own sliders. */
+    enum class Preset(val grade: ColorGrade) {
+        NONE(ColorGrade()),
+        BW(ColorGrade(saturation = -1f, contrast = 0.1f)),
+        NOIR(ColorGrade(
+            saturation = -1f, exposure = -0.25f, contrast = 0.3f,
+            shadows = -0.2f, highlights = 0.2f, vignette = 0.45f,
+        )),
+        WARM(ColorGrade(warmth = 0.6f, saturation = 0.1f)),
+        COOL(ColorGrade(warmth = -0.6f, saturation = -0.05f)),
+        VINTAGE(ColorGrade(
+            fade = 0.45f, warmth = 0.35f, saturation = -0.3f, contrast = -0.1f, vignette = 0.3f,
+        )),
+        FADE(ColorGrade(fade = 0.6f, saturation = -0.15f, contrast = -0.15f)),
+    }
 
     /** One slider. [min] is -1 for centred adjustments and 0 for vignette and fade. */
     enum class Adjustment(val min: Float) {

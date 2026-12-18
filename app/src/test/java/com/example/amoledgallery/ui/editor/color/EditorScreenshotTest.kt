@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Screenshots of the editor's bottom area (Crop / Adjust / Enhance) in all four design styles, to look for
+ * Screenshots of the editor's bottom area (Crop / Filters / Adjust / Enhance) in all four design styles, to look for
  * layout problems. Record with `./gradlew recordPaparazziDebug`; the images land in app/src/test/snapshots.
  */
 class EditorScreenshotTest {
@@ -77,11 +78,13 @@ class EditorScreenshotTest {
             autoOn = true
             autoGrade = ColorGrade(contrast = 0.1f)
             hdrVideo = true
+            preset = ColorGrade.Preset.VINTAGE
+            intensity = 0.6f
         }
         setLanguage(if (german) AppLanguage.GERMAN else AppLanguage.ENGLISH)
         val theme = AppTheme(language, presetsFor(language).first(), shapeTokensFor(language))
         paparazzi.snapshot(name = "${language.name.lowercase()}_${tab.name.lowercase()}${if (german) "_de" else ""}") {
-            CompositionLocalProvider(LocalAppTheme provides theme, LocalGraphicsQuality provides PerformanceProfile.HIGH) {
+            CompositionLocalProvider(LocalAppTheme provides theme, LocalGraphicsQuality provides PerformanceProfile.HIGH, LocalInspectionMode provides true) {
                 MaterialTheme(colorScheme = darkColorScheme(primary = theme.palette.accent)) {
                     Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                         Row(modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,7 +93,7 @@ class EditorScreenshotTest {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Image(photo.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                         }
-                        EditorBottomArea(state, item, photo, enabled = true) {
+                        EditorBottomArea(state, item, photo, photo, enabled = true) {
                             EditorToolbar(enabled = true, onRotate = {}, onMirrorHorizontally = {}, onMirrorVertically = {}, onReset = {})
                         }
                     }
@@ -98,6 +101,12 @@ class EditorScreenshotTest {
             }
         }
     }
+
+    @Test fun oneUiFilters() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.FILTERS)
+    @Test fun iosFilters() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.FILTERS)
+    @Test fun hyperOsFilters() = shoot(DesignLanguage.XIAOMI_HYPEROS, EditorTab.FILTERS)
+    @Test fun googleFilters() = shoot(DesignLanguage.GOOGLE_EXPRESSIVE, EditorTab.FILTERS)
+    @Test fun oneUiFiltersGerman() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.FILTERS, german = true)
 
     @Test fun oneUiCrop() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.CROP)
     @Test fun oneUiAdjust() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.ADJUST)
