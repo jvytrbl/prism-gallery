@@ -42,7 +42,7 @@ class SpeedBenchmarks {
         metrics = listOf(StartupTimingMetric()),
         compilationMode = mode,
         startupMode = StartupMode.COLD,
-        iterations = 10,
+        iterations = 20,
         setupBlock = {
             grantMediaAccess()
             pressHome()

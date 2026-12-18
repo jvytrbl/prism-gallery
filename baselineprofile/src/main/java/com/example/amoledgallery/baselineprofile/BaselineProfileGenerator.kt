@@ -10,7 +10,10 @@ import org.junit.runner.RunWith
 /**
  * Records the code that runs while the app starts and while it is used, and writes it to
  * app/src/release/generated/baselineProfiles (`./gradlew :app:generateBaselineProfile` on a connected emulator).
- * The part up to the first frame also becomes the startup profile used for the DEX layout.
+ *
+ * [startup] covers only the way to the first screen of photos; it also becomes the startup profile, which decides
+ * the DEX layout, so it is kept to just that. [browsing] adds the everyday path through the app to the baseline
+ * profile only.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -22,9 +25,20 @@ class BaselineProfileGenerator {
     fun photos() = seedPhotos()
 
     @Test
-    fun generate() = rule.collect(
+    fun startup() = rule.collect(
         packageName = TARGET_PACKAGE,
         includeInStartupProfile = true,
+    ) {
+        grantMediaAccess()
+        pressHome()
+        startActivityAndWait()
+        waitForGrid()
+    }
+
+    @Test
+    fun browsing() = rule.collect(
+        packageName = TARGET_PACKAGE,
+        includeInStartupProfile = false,
     ) {
         grantMediaAccess()
         pressHome()
