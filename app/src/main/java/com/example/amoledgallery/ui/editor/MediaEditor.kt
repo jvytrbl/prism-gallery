@@ -19,12 +19,17 @@ import androidx.media3.effect.Crop
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.example.amoledgallery.model.MediaItem
+import com.example.amoledgallery.ui.editor.color.ColorEdit
+import com.example.amoledgallery.ui.editor.color.ColorEditPipeline
+import com.example.amoledgallery.ui.editor.color.ColorGradeEffect
+import com.example.amoledgallery.ui.editor.color.EnhanceEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -69,7 +74,7 @@ data class EditSpec(
 object MediaEditor {
 
     /** Largest side of a saved image; keeps full-resolution decodes of 50 MP photos within memory. */
-    private const val MAX_EXPORT_SIDE = 4096
+    const val MAX_EXPORT_SIDE = 4096
 
     suspend fun loadPreview(context: Context, item: MediaItem, maxSize: Int = 1600): Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
@@ -125,8 +130,11 @@ object MediaEditor {
         }
     }
 
-    /** Saves an edited copy of an image next to the original and returns its uri. */
-    suspend fun saveImage(context: Context, item: MediaItem, spec: EditSpec): Uri = withContext(Dispatchers.IO) {
+    /**
+     * Saves an edited copy of an image next to the original and returns its uri. A [color] edit runs Enhance on
+     * the rotated picture, then the crop, then the grade (see [ColorEditPipeline.export]).
+     */
+    suspend fun saveImage(context: Context, item: MediaItem, spec: EditSpec, color: ColorEdit = ColorEdit.None): Uri = withContext(Dispatchers.IO) {
         val decoded = decodeImage(context, item.uri, MAX_EXPORT_SIDE)
         val transformed = transform(decoded, spec.rotation, spec.flipHorizontal, spec.flipVertical)
         val crop = spec.crop
@@ -134,7 +142,11 @@ object MediaEditor {
         val y = (crop.top * transformed.height).roundToInt().coerceIn(0, transformed.height - 1)
         val width = ((crop.right - crop.left) * transformed.width).roundToInt().coerceIn(1, transformed.width - x)
         val height = ((crop.bottom - crop.top) * transformed.height).roundToInt().coerceIn(1, transformed.height - y)
-        val result = if (crop.isFull) transformed else Bitmap.createBitmap(transformed, x, y, width, height)
+        val result = when {
+            !color.isIdentity -> ColorEditPipeline.export(transformed, color, x, y, width, height)
+            crop.isFull -> transformed
+            else -> Bitmap.createBitmap(transformed, x, y, width, height)
+        }
 
         val mime = item.mimeType.lowercase()
         val (format, extension, outMime) = when {
@@ -166,13 +178,26 @@ object MediaEditor {
     /**
      * Exports an edited copy of a video with Media3 Transformer (rotation/mirroring and crop as GPU
      * effects), then stores it next to the original. [onProgress] reports 0..1.
+     *
+     * A [color] edit adds Enhance first (on the source resolution, before rotate and crop) and the grade last
+     * (so the vignette fits the final frame). HDR videos are then tone-mapped to SDR, because the look is
+     * defined on SDR colors; without a color edit HDR stays untouched. Audio, frame rate and resolution are
+     * kept either way (Transformer only re-encodes the video track).
      */
-    suspend fun saveVideo(context: Context, item: MediaItem, spec: EditSpec, onProgress: (Float) -> Unit): Uri {
+    suspend fun saveVideo(
+        context: Context,
+        item: MediaItem,
+        spec: EditSpec,
+        color: ColorEdit = ColorEdit.None,
+        onProgress: (Float) -> Unit
+    ): Uri {
         val output = File(context.cacheDir, "edit_${System.currentTimeMillis()}.mp4")
+        val toneMapHdr = !color.isIdentity && ColorEditPipeline.isHdrVideo(context, item.uri)
         try {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { continuation ->
                     val effects = mutableListOf<Effect>()
+                    if (!color.enhance.isIdentity) effects += EnhanceEffect(color.enhance)
                     if (spec.rotation % 360 != 0 || spec.flipHorizontal || spec.flipVertical) {
                         effects += ScaleAndRotateTransformation.Builder()
                             .setScale(if (spec.flipHorizontal) -1f else 1f, if (spec.flipVertical) -1f else 1f)
@@ -185,6 +210,7 @@ object MediaEditor {
                         // Normalized device coordinates: x and y in -1..1, y pointing up.
                         effects += Crop(2f * c.left - 1f, 2f * c.right - 1f, 1f - 2f * c.bottom, 1f - 2f * c.top)
                     }
+                    if (!color.grade.isIdentity) effects += ColorGradeEffect(color.grade)
                     val edited = EditedMediaItem.Builder(ExoMediaItem.fromUri(item.uri))
                         .setEffects(Effects(emptyList(), effects))
                         .build()
@@ -201,7 +227,14 @@ object MediaEditor {
                             }
                         })
                         .build()
-                    transformer.start(edited, output.absolutePath)
+                    if (color.isIdentity) {
+                        transformer.start(edited, output.absolutePath)
+                    } else {
+                        val composition = Composition.Builder(EditedMediaItemSequence(edited))
+                            .apply { if (toneMapHdr) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+                            .build()
+                        transformer.start(composition, output.absolutePath)
+                    }
 
                     val holder = ProgressHolder()
                     val poll = object : Runnable {

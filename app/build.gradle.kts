@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    // Screenshot tests of the editor in all four design styles (test-only, never part of the APK).
+    id("app.cash.paparazzi")
 }
 
 // Release signing. The key lives outside the repository; the git-ignored keystore.properties in the project root
@@ -25,6 +27,9 @@ android {
         targetSdk = 34
         versionCode = 4
         versionName = "1.1"
+        // The fork's release workflow numbers its builds: -PciVersionCode=... -PciVersionName=...
+        (project.findProperty("ciVersionCode") as String?)?.toIntOrNull()?.let { versionCode = it }
+        (project.findProperty("ciVersionName") as String?)?.takeIf { it.isNotBlank() }?.let { versionName = it }
         // True while this version is still in testing; set to false for the published release. The
         // About page shows it (and whether this is a debug build) next to the version.
         buildConfigField("boolean", "PRERELEASE", "false")
@@ -72,10 +77,23 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Shader export and math tests load classes that reference android.* (never called).
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// Used only by the fork's CI security scan: `-PosvLock --write-locks` writes app/gradle.lockfile listing every
+// library that ships inside the APK (the release runtime classpath) for OSV-Scanner. Normal builds lock nothing.
+if (project.hasProperty("osvLock")) {
+    configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
+        resolutionStrategy.activateDependencyLocking()
     }
 }
 
@@ -120,6 +138,16 @@ dependencies {
     // scroll/startup hot paths. Without it a sideloaded APK installs with compiler filter "verify"
     // and runs fully interpreted - which was measured to be the dominant cause of scroll jank.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    // Security: Media3 1.4.1 brings Guava 33.0.0, affected by GHSA-xxph-c9ww-hj94 (uncontrolled allocation when
+    // deserializing). Raise it to the fixed release; no new library, only a newer version of one already used.
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("GHSA-xxph-c9ww-hj94 is fixed in 33.7.2-android")
+        }
+    }
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -72,6 +72,11 @@ import com.example.amoledgallery.ui.design.ThemedProgressBar
 import com.example.amoledgallery.ui.design.blockTouchesBelow
 import com.example.amoledgallery.ui.design.glass
 import com.example.amoledgallery.ui.design.pressScale
+import com.example.amoledgallery.ui.editor.color.CompareBadge
+import com.example.amoledgallery.ui.editor.color.EditorBottomArea
+import com.example.amoledgallery.ui.editor.color.holdToCompare
+import com.example.amoledgallery.ui.editor.color.rememberColorEditState
+import com.example.amoledgallery.ui.editor.color.rememberGradedPreview
 import com.example.amoledgallery.ui.i18n.strings
 import com.example.amoledgallery.ui.theme.DesignLanguage
 import com.example.amoledgallery.ui.theme.LocalAppTheme
@@ -114,6 +119,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     var crop by remember { mutableStateOf(NormalizedRect.Full) }
     var saving by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
+    // Adjust and Enhance (ui/editor/color).
+    val colorState = rememberColorEditState(item)
 
     val rotateAnimation = remember { Animatable(0f) }
     val flipXAnimation = remember { Animatable(1f) }
@@ -121,10 +128,12 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
 
     BackHandler { if (!saving) onClose() }
 
-    val preview: ImageBitmap? = remember(source, rotation, flipHorizontal, flipVertical) {
-        source?.let { MediaEditor.transform(it, rotation, flipHorizontal, flipVertical).asImageBitmap() }
+    val transformed: Bitmap? = remember(source, rotation, flipHorizontal, flipVertical) {
+        source?.let { MediaEditor.transform(it, rotation, flipHorizontal, flipVertical) }
     }
-    val changed = rotation != 0 || flipHorizontal || flipVertical || !crop.isFull
+    val preview: ImageBitmap? = remember(transformed) { transformed?.asImageBitmap() }
+    val graded = rememberGradedPreview(colorState, transformed, crop)
+    val changed = rotation != 0 || flipHorizontal || flipVertical || !crop.isFull || !colorState.edit.isIdentity
 
     fun rotate() {
         rotation = (rotation + 90) % 360
@@ -166,12 +175,13 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         saving = true
         progress = 0f
         val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop)
+        val color = colorState.edit
         scope.launch {
             val result = runCatching {
                 if (item.isVideo) {
-                    MediaEditor.saveVideo(context, item, spec) { progress = it }
+                    MediaEditor.saveVideo(context, item, spec, color) { progress = it }
                 } else {
-                    MediaEditor.saveImage(context, item, spec)
+                    MediaEditor.saveImage(context, item, spec, color)
                 }
             }
             saving = false
@@ -242,7 +252,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                    .padding(horizontal = 28.dp, vertical = 20.dp)
+                    .holdToCompare(colorState),
                 contentAlignment = Alignment.Center
             ) {
                 val image = preview
@@ -291,7 +302,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         }
                 ) {
                     drawImage(
-                        image = image,
+                        image = if (graded != null && !colorState.comparing) graded.image else image,
                         dstOffset = IntOffset(imageRect.left.roundToInt(), imageRect.top.roundToInt()),
                         dstSize = IntSize(imageRect.width.roundToInt(), imageRect.height.roundToInt())
                     )
@@ -326,15 +337,18 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         drawLine(handleColor, corner, Offset(corner.x, corner.y + handleLength * dy), handleStroke)
                     }
                 }
+                CompareBadge(colorState)
             }
 
-            EditorToolbar(
-                enabled = !saving && preview != null,
-                onRotate = ::rotate,
-                onMirrorHorizontally = ::mirrorHorizontally,
-                onMirrorVertically = ::mirrorVertically,
-                onReset = ::reset
-            )
+            EditorBottomArea(colorState, item, source, enabled = !saving && preview != null) {
+                EditorToolbar(
+                    enabled = !saving && preview != null,
+                    onRotate = ::rotate,
+                    onMirrorHorizontally = ::mirrorHorizontally,
+                    onMirrorVertically = ::mirrorVertically,
+                    onReset = ::reset
+                )
+            }
         }
 
         if (saving) {
@@ -416,7 +430,7 @@ private fun applyDrag(crop: NormalizedRect, handle: CropHandle, dx: Float, dy: F
 
 /** Rotate / mirror / reset tools in the design language's toolbar style. */
 @Composable
-private fun EditorToolbar(
+internal fun EditorToolbar(
     enabled: Boolean,
     onRotate: () -> Unit,
     onMirrorHorizontally: () -> Unit,

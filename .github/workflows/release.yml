@@ -1,0 +1,133 @@
+name: Build and release APK (fork)
+
+# Modelled on LivePaper's release workflow.
+# - Every push to master: dependency security scan, then unit tests, release build, signing, and a GitHub
+#   Release with the APK (Obtainium picks it up). The release waits for the scan.
+# - Pull requests: scan + tests + build, no signing, no release.
+# - Weekly: scan only, so newly found vulnerabilities in existing libraries are reported.
+#
+# The upstream tag workflow (build-release.yml) is left as it is. Releases here are tagged "1.1-plus.N" (no
+# leading "v"), so they never match its 'v*' trigger.
+#
+# Every action is pinned to an exact commit (the tag in the comment is for humans and Dependabot), so a moved
+# or hijacked tag can't change what runs.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  security-scan:
+    name: Dependency vulnerability scan (OSV)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Also validates the Gradle wrapper jar's checksum.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: List every library in the release APK (gradle.lockfile)
+        run: ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath -PosvLock --write-locks -q
+
+      - name: Scan with OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=app/gradle.lockfile
+
+  build-check:
+    name: Build and test (pull requests)
+    if: github.event_name == 'pull_request'
+    needs: security-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Test, build and lint
+        run: ./gradlew --no-daemon test assembleRelease lintDebug
+
+  release:
+    name: Test, build, sign and release
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: security-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # needed to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Version for this build
+        run: |
+          echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=1.1-plus.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Run the unit tests
+        run: ./gradlew --no-daemon test
+
+      - name: Restore the signing key (keystore.properties)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret is missing. Add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          umask 077
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=prismgallery"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > keystore.properties
+
+      - name: Build the signed release APK
+        run: ./gradlew --no-daemon assembleRelease -PciVersionCode="$VERSION_CODE" -PciVersionName="$VERSION_NAME"
+
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
+
+      - name: Check the APK is signed, and name it
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::No signed APK was built"; exit 1; }
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs "$APK" | head -3
+          cp "$APK" "PrismGallery-$VERSION_NAME.apk"
+          sha256sum "PrismGallery-$VERSION_NAME.apk"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ env.VERSION_NAME }}
+          name: Prism Gallery ${{ env.VERSION_NAME }}
+          body: Automatic build of ${{ github.sha }} (versionCode ${{ env.VERSION_CODE }}).
+          files: PrismGallery-${{ env.VERSION_NAME }}.apk
