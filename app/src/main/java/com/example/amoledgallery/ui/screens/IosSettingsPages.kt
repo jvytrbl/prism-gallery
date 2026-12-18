@@ -1,5 +1,8 @@
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,12 +132,11 @@ private fun ColumnScope.AppearanceContent() {
 
     IosHeader(strings.design, first = true)
     IosGroup {
-        DesignLanguage.entries.forEachIndexed { index, language ->
+        AppStyle.entries.forEachIndexed { index, style ->
             if (index > 0) IosDivider()
-            IosCheckRow(language.displayName, checked = language == currentLanguage) {
-                // Keep the current light/dark mode when switching design language.
-                val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-                ThemeState.apply(language, preset, context = context)
+            IosCheckRow(style.displayName, checked = style == AppStyle.current) {
+                // Keep the current light/dark mode when switching design.
+                ThemeState.applyStyle(style, lightMode, context)
             }
         }
     }

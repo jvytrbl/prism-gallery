@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glassmorphism themed (monochrome) icon: the prism and its pane outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="9" android:pivotX="56" android:pivotY="54">
+        <path android:pathData="M47.0,34.0 H65.0 A11,11 0 0 1 76.0,45.0 V63.0 A11,11 0 0 1 65.0,74.0 H47.0 A11,11 0 0 1 36.0,63.0 V45.0 A11,11 0 0 1 47.0,34.0 Z" android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" />
+        <path android:pathData="M56,43.5 L66.5,62.5 L45.5,62.5 Z" android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    </group>
+</vector>

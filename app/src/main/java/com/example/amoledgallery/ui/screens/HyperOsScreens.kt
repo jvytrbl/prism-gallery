@@ -1,5 +1,8 @@
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -324,14 +327,13 @@ private fun AppearanceContent() {
 
     Label(strings.design)
     ChoiceCard(
-        options = DesignLanguage.entries,
-        selected = currentLanguage,
+        options = AppStyle.entries,
+        selected = AppStyle.current,
         label = { it.displayName },
-        description = { strings.designDescription(it) }
-    ) { language ->
-        // Keep the current light/dark mode when switching design language.
-        val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-        ThemeState.apply(language, preset, context = context)
+        description = { it.description(strings::designDescription) }
+    ) { style ->
+        // Keep the current light/dark mode when switching design.
+        ThemeState.applyStyle(style, lightMode, context)
     }
     Footer(strings.designFooterText)
 

@@ -1,5 +1,8 @@
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.theme.AppStyle
+import com.example.amoledgallery.ui.theme.applyStyle
+import com.example.amoledgallery.ui.theme.description
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -381,9 +384,8 @@ private fun AppearanceContent() {
     var showCustomEditor by remember { mutableStateOf(false) }
 
     Header(strings.design)
-    ChoiceCard(DesignLanguage.entries, currentLanguage, { it.displayName }, { strings.designDescription(it) }) { language ->
-        val preset = presetsFor(language, lightMode).firstOrNull() ?: presetsFor(language).first()
-        ThemeState.apply(language, preset, context = context)
+    ChoiceCard(AppStyle.entries, AppStyle.current, { it.displayName }, { it.description(strings::designDescription) }) { style ->
+        ThemeState.applyStyle(style, lightMode, context)
     }
     Header(strings.appearanceModeHeader)
     ChoiceCard(listOf(true, false), lightMode, { if (it) strings.light else strings.dark }) { switchPaletteBrightness(context, it) }

@@ -3,7 +3,9 @@ package com.example.amoledgallery.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.example.amoledgallery.ui.theme.AppStyle
 import com.example.amoledgallery.ui.theme.DesignLanguage
+import com.example.amoledgallery.ui.theme.ThemeState
 
 /**
  * Keeps the home-screen icon in step with the chosen design.
@@ -17,27 +19,30 @@ import com.example.amoledgallery.ui.theme.DesignLanguage
  */
 object LauncherIcon {
 
-    private fun aliasFor(language: DesignLanguage): String = when (language) {
-        DesignLanguage.SAMSUNG_ONEUI -> "LauncherOneUi"
-        DesignLanguage.GOOGLE_EXPRESSIVE -> "LauncherGemini"
-        DesignLanguage.IOS_LIQUID_GLASS -> "LauncherIos"
-        DesignLanguage.XIAOMI_HYPEROS -> "LauncherHyperOs"
+    private fun aliasFor(style: AppStyle): String = when (style) {
+        AppStyle.SAMSUNG_ONEUI -> "LauncherOneUi"
+        AppStyle.GOOGLE_EXPRESSIVE -> "LauncherGemini"
+        AppStyle.IOS_LIQUID_GLASS -> "LauncherIos"
+        AppStyle.XIAOMI_HYPEROS -> "LauncherHyperOs"
+        AppStyle.GLASSMORPHISM -> "LauncherGlass"
     }
 
     /** The One UI entry is the one enabled in the manifest (One UI is the default design). */
-    private val MANIFEST_DEFAULT = DesignLanguage.SAMSUNG_ONEUI
+    private val MANIFEST_DEFAULT = AppStyle.SAMSUNG_ONEUI
 
+    /** Glassmorphism has its own icon; it is layered on [DesignLanguage.IOS_LIQUID_GLASS]. */
     fun apply(context: Context, language: DesignLanguage) {
+        val current = AppStyle.of(language, ThemeState.glassmorphism)
         val pm = context.packageManager
-        fun component(design: DesignLanguage) =
+        fun component(design: AppStyle) =
             ComponentName(context.packageName, "com.example.amoledgallery.${aliasFor(design)}")
-        fun isEnabled(design: DesignLanguage): Boolean =
+        fun isEnabled(design: AppStyle): Boolean =
             when (runCatching { pm.getComponentEnabledSetting(component(design)) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
                 PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> design == MANIFEST_DEFAULT
                 else -> false
             }
-        fun set(design: DesignLanguage, enabled: Boolean) {
+        fun set(design: AppStyle, enabled: Boolean) {
             if (isEnabled(design) == enabled) return
             runCatching {
                 pm.setComponentEnabledSetting(
@@ -47,7 +52,7 @@ object LauncherIcon {
                 )
             }
         }
-        set(language, true)
-        DesignLanguage.entries.filter { it != language }.forEach { set(it, false) }
+        set(current, true)
+        AppStyle.entries.filter { it != current }.forEach { set(it, false) }
     }
 }
