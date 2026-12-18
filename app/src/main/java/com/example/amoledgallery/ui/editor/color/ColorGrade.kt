@@ -1,0 +1,283 @@
+// Adapted from LivePaper (Apache-2.0), https://github.com/jvytrbl/video-live-wallpaper
+// Copyright 2026 codeg0blin. Original: ColorGrade.kt. Changes for Prism Gallery: new package, the filter
+// presets were left out, adjustment labels are translated in EditorColorStrings, and the CPU mirror got a
+// variant that grades a cropped region in place (the fallback when OpenGL is unavailable).
+
+package com.example.amoledgallery.ui.editor.color
+
+import android.content.Context
+import android.opengl.GLES20
+import androidx.annotation.OptIn
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+
+/**
+ * A color "look": exposure, contrast, shadows and so on.
+ *
+ * The same GLSL function ([GLSL]) is used by the editor's preview and photo export ([ColorEditRenderer]) and by
+ * the video export ([ColorGradeEffect]), so the saved result looks like the preview. All of them run on
+ * gamma-encoded SDR colors (HDR videos are tone-mapped to SDR when a color edit is applied).
+ *
+ * Ranges: values marked ±1 are centred on 0 (no change); vignette and fade go from 0 (off) to 1 (strongest).
+ * The editor's sliders show these values × 100.
+ */
+data class ColorGrade(
+    val exposure: Float = 0f,   // ±1  → ±1.5 stops
+    val brightness: Float = 0f, // ±1
+    val contrast: Float = 0f,   // ±1
+    val shadows: Float = 0f,    // ±1  (negative = deeper shadows)
+    val highlights: Float = 0f, // ±1
+    val saturation: Float = 0f, // ±1  (-1 = black & white)
+    val warmth: Float = 0f,     // ±1  (negative = cooler/blue)
+    val tint: Float = 0f,       // ±1  (negative = green, positive = magenta)
+    val vignette: Float = 0f,   // 0..1
+    val fade: Float = 0f,       // 0..1
+) {
+    val isIdentity: Boolean get() = this == ColorGrade()
+
+    fun get(a: Adjustment): Float = when (a) {
+        Adjustment.EXPOSURE -> exposure
+        Adjustment.BRIGHTNESS -> brightness
+        Adjustment.CONTRAST -> contrast
+        Adjustment.SHADOWS -> shadows
+        Adjustment.HIGHLIGHTS -> highlights
+        Adjustment.SATURATION -> saturation
+        Adjustment.WARMTH -> warmth
+        Adjustment.TINT -> tint
+        Adjustment.VIGNETTE -> vignette
+        Adjustment.FADE -> fade
+    }
+
+    fun with(a: Adjustment, v: Float): ColorGrade {
+        val x = v.coerceIn(a.min, 1f)
+        return when (a) {
+            Adjustment.EXPOSURE -> copy(exposure = x)
+            Adjustment.BRIGHTNESS -> copy(brightness = x)
+            Adjustment.CONTRAST -> copy(contrast = x)
+            Adjustment.SHADOWS -> copy(shadows = x)
+            Adjustment.HIGHLIGHTS -> copy(highlights = x)
+            Adjustment.SATURATION -> copy(saturation = x)
+            Adjustment.WARMTH -> copy(warmth = x)
+            Adjustment.TINT -> copy(tint = x)
+            Adjustment.VIGNETTE -> copy(vignette = x)
+            Adjustment.FADE -> copy(fade = x)
+        }
+    }
+
+    /** Every value multiplied by [f]. */
+    fun scaled(f: Float): ColorGrade = ColorGrade(
+        exposure * f, brightness * f, contrast * f, shadows * f, highlights * f,
+        saturation * f, warmth * f, tint * f, vignette * f, fade * f,
+    )
+
+    /** Adds two looks (the user's sliders plus auto-enhance), kept in range. */
+    operator fun plus(o: ColorGrade): ColorGrade {
+        var r = ColorGrade()
+        for (a in Adjustment.values()) r = r.with(a, get(a) + o.get(a))
+        return r
+    }
+
+    /**
+     * CPU copy of [GLSL]. Mirrors the shader line by line so the result matches. Takes and returns
+     * gamma-encoded RGB in 0..1; px/py is the position in the frame.
+     */
+    fun apply(rgb: FloatArray, px: Float, py: Float) {
+        var r = rgb[0]; var g = rgb[1]; var b = rgb[2]
+        val e = Math.pow(2.0, exposure * 1.5).toFloat()
+        r *= e; g *= e; b *= e
+        r += brightness * 0.25f; g += brightness * 0.25f; b += brightness * 0.25f
+        val k = 1f + contrast * 0.8f
+        r = (r - 0.5f) * k + 0.5f; g = (g - 0.5f) * k + 0.5f; b = (b - 0.5f) * k + 0.5f
+        var l = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
+        val sh = shadows * 0.3f * (1f - smooth(0f, 0.55f, l))
+        val hi = highlights * 0.3f * smooth(0.45f, 1f, l)
+        r += sh + hi; g += sh + hi; b += sh + hi
+        r += warmth * 0.08f + tint * 0.03f; g += -tint * 0.06f; b += -warmth * 0.08f + tint * 0.03f
+        l = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        val s = 1f + saturation
+        r = l + (r - l) * s; g = l + (g - l) * s; b = l + (b - l) * s
+        r += (r * 0.82f + 0.13f - r) * fade; g += (g * 0.82f + 0.13f - g) * fade; b += (b * 0.82f + 0.13f - b) * fade
+        val dx = px - 0.5f; val dy = py - 0.5f
+        val v = 1f - vignette * 0.9f * smooth(0.3f, 0.75f, Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat())
+        rgb[0] = (r * v).coerceIn(0f, 1f); rgb[1] = (g * v).coerceIn(0f, 1f); rgb[2] = (b * v).coerceIn(0f, 1f)
+    }
+
+    private fun smooth(e0: Float, e1: Float, x: Float): Float {
+        val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    /** Applies this look to a copy of a (small) bitmap. */
+    fun applyTo(src: android.graphics.Bitmap): android.graphics.Bitmap {
+        val out = src.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        applyInPlace(out)
+        return out
+    }
+
+    /**
+     * Grades a mutable ARGB_8888 bitmap row by row (so a 4096 px photo never needs a second full-size pixel
+     * array). The vignette is centred on the bitmap.
+     */
+    fun applyInPlace(bitmap: android.graphics.Bitmap) {
+        val w = bitmap.width; val h = bitmap.height
+        val row = IntArray(w)
+        val c = FloatArray(3)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val p = row[x]
+                c[0] = ((p shr 16) and 0xff) / 255f; c[1] = ((p shr 8) and 0xff) / 255f; c[2] = (p and 0xff) / 255f
+                apply(c, (x + 0.5f) / w, (y + 0.5f) / h)
+                row[x] = (p and 0xff000000.toInt()) or ((c[0] * 255f + 0.5f).toInt() shl 16) or
+                    ((c[1] * 255f + 0.5f).toInt() shl 8) or (c[2] * 255f + 0.5f).toInt()
+            }
+            bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+    }
+
+    /** Uniform values in the order of [UNIFORM_NAMES]. */
+    fun uniformValues(): FloatArray = floatArrayOf(
+        exposure, brightness, contrast, shadows, highlights,
+        saturation, warmth, tint, vignette, fade,
+    )
+
+    /** One slider. [min] is -1 for centred adjustments and 0 for vignette and fade. */
+    enum class Adjustment(val min: Float) {
+        EXPOSURE(-1f),
+        BRIGHTNESS(-1f),
+        CONTRAST(-1f),
+        SHADOWS(-1f),
+        HIGHLIGHTS(-1f),
+        SATURATION(-1f),
+        WARMTH(-1f),
+        TINT(-1f),
+        VIGNETTE(0f),
+        FADE(0f),
+    }
+
+    companion object {
+        val UNIFORM_NAMES = arrayOf(
+            "uExposure", "uBrightness", "uContrast", "uShadows", "uHighlights",
+            "uSaturation", "uWarmth", "uTint", "uVignette", "uFade",
+        )
+
+        /**
+         * `vec3 grade(vec3 color, vec2 pos)`: color is gamma-encoded RGB 0..1, pos is the pixel's position
+         * in the output frame (0..1). Every uniform must influence the result (Media3's GlProgram rejects
+         * uniforms the compiler optimised away).
+         */
+        const val GLSL = """
+            uniform float uExposure;
+            uniform float uBrightness;
+            uniform float uContrast;
+            uniform float uShadows;
+            uniform float uHighlights;
+            uniform float uSaturation;
+            uniform float uWarmth;
+            uniform float uTint;
+            uniform float uVignette;
+            uniform float uFade;
+            const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+            vec3 grade(vec3 c, vec2 pos) {
+                c *= exp2(uExposure * 1.5);
+                c += uBrightness * 0.25;
+                c = (c - 0.5) * (1.0 + uContrast * 0.8) + 0.5;
+                float l = clamp(dot(c, LUMA), 0.0, 1.0);
+                c += uShadows * 0.3 * (1.0 - smoothstep(0.0, 0.55, l));
+                c += uHighlights * 0.3 * smoothstep(0.45, 1.0, l);
+                c += vec3(uWarmth * 0.08 + uTint * 0.03, -uTint * 0.06, -uWarmth * 0.08 + uTint * 0.03);
+                l = dot(c, LUMA);
+                c = mix(vec3(l), c, 1.0 + uSaturation);
+                c = mix(c, c * 0.82 + 0.13, uFade);
+                float d = length(pos - 0.5);
+                c *= 1.0 - uVignette * 0.9 * smoothstep(0.3, 0.75, d);
+                return clamp(c, 0.0, 1.0);
+            }
+        """
+    }
+}
+
+/** Media3 effect that bakes a [ColorGrade] into exported frames (after rotate and crop). */
+@OptIn(UnstableApi::class)
+class ColorGradeEffect(private val grade: ColorGrade) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
+        ColorGradeShaderProgram(grade, useHdr)
+
+    override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = grade.isIdentity
+}
+
+@OptIn(UnstableApi::class)
+private class ColorGradeShaderProgram(
+    private val grade: ColorGrade,
+    useHdr: Boolean,
+) : BaseGlShaderProgram(useHdr, 1) {
+
+    private val program: GlProgram = try {
+        GlProgram(VERTEX, FRAGMENT)
+    } catch (e: GlUtil.GlException) {
+        throw VideoFrameProcessingException(e)
+    }.also {
+        it.setBufferAttribute(
+            "aFramePosition",
+            GlUtil.getNormalizedCoordinateBounds(),
+            GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,
+        )
+    }
+
+    override fun configure(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
+
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        try {
+            program.use()
+            program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+            val values = grade.uniformValues()
+            ColorGrade.UNIFORM_NAMES.forEachIndexed { i, name -> program.setFloatUniform(name, values[i]) }
+            program.bindAttributesAndUniforms()
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e, presentationTimeUs)
+        }
+    }
+
+    override fun release() {
+        super.release()
+        try {
+            program.delete()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+    }
+
+    companion object {
+        const val VERTEX = """
+            attribute vec4 aFramePosition;
+            varying vec2 vTexSamplingCoord;
+            void main() {
+                gl_Position = aFramePosition;
+                vTexSamplingCoord = aFramePosition.xy * 0.5 + 0.5;
+            }
+        """
+        const val FRAGMENT = """
+            precision mediump float;
+            uniform sampler2D uTexSampler;
+            varying vec2 vTexSamplingCoord;
+        """ + ColorGrade.GLSL + """
+            void main() {
+                vec4 s = texture2D(uTexSampler, vTexSamplingCoord);
+                gl_FragColor = vec4(grade(s.rgb, vTexSamplingCoord), s.a);
+            }
+        """
+    }
+}
+
+/** The Media3 effect shaders, exposed for the shader compile check in the unit tests. */
+internal object ColorGradeShaders {
+    const val VERTEX = ColorGradeShaderProgram.VERTEX
+    const val FRAGMENT = ColorGradeShaderProgram.FRAGMENT
+}

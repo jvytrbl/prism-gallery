@@ -25,3 +25,6 @@ keystore.properties
 /log.txt
 /logcat*.txt
 /xml.xml
+
+# Written by the CI dependency scan (-PosvLock), not kept in git
+/app/gradle.lockfile
