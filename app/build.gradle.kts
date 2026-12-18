@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     // Screenshot tests of the editor in all four design styles (test-only, never part of the APK).
     id("app.cash.paparazzi")
+    // Takes the startup / baseline profile recorded by :baselineprofile on an emulator (see
+    // .github/workflows/baseline-profile.yml). Build-time only: adds nothing to the APK's code.
+    id("androidx.baselineprofile")
 }
 
 // Release signing. The key lives outside the repository; the git-ignored keystore.properties in the project root
@@ -94,6 +97,21 @@ android {
 
 // Used only by the fork's CI security scan: `-PosvLock --write-locks` writes app/gradle.lockfile listing every
 // library that ships inside the APK (the release runtime classpath) for OSV-Scanner. Normal builds lock nothing.
+// The recorded profiles live in src/release/generated/baselineProfiles and are committed, so normal and F-Droid
+// builds never need an emulator. The startup part also lays out the DEX so startup code sits together.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    dexLayoutOptimization = true
+}
+
+// The profile plugin adds two release-like build types for recording and measuring; the screenshot and unit
+// tests already run on debug and release, so skip them there.
+androidComponents {
+    beforeVariants(selector().withBuildType("benchmarkRelease")) { it.enableUnitTest = false }
+    beforeVariants(selector().withBuildType("nonMinifiedRelease")) { it.enableUnitTest = false }
+}
+
 if (project.hasProperty("osvLock")) {
     configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach {
         resolutionStrategy.activateDependencyLocking()
@@ -149,6 +167,9 @@ dependencies {
             because("GHSA-xxph-c9ww-hj94 is fixed in 33.7.2-android")
         }
     }
+
+    // The module that records the profile on an emulator (build-time link only).
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation("junit:junit:4.13.2")
 
