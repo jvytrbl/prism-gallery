@@ -1,5 +1,10 @@
 package com.example.amoledgallery.ui.editor
 
+import com.example.amoledgallery.ui.editor.video.TrimPanel
+import com.example.amoledgallery.ui.editor.video.VideoClip
+import com.example.amoledgallery.ui.editor.video.VideoTrim
+import com.example.amoledgallery.ui.i18n.videoEditStrings
+import kotlinx.coroutines.delay
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -121,6 +126,22 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     // Adjust and Enhance (ui/editor/color).
     val colorState = rememberColorEditState(item)
+    // Trim tab (videos): the kept part, sound, the frame strip, and the frame shown while a handle moves.
+    var trim by remember(item.id) { mutableStateOf<VideoTrim?>(null) }
+    var filmstrip by remember(item.id) { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var scrubMs by remember(item.id) { mutableStateOf<Long?>(null) }
+    var savingGif by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) {
+        if (!item.isVideo) return@LaunchedEffect
+        val duration = VideoClip.durationOf(context, item.uri, item.durationMs)
+        trim = VideoTrim.whole(duration)
+        filmstrip = VideoClip.filmstrip(context, item.uri, duration)
+    }
+    LaunchedEffect(scrubMs) {
+        val at = scrubMs ?: return@LaunchedEffect
+        delay(120) // only once the handle rests a moment
+        VideoClip.frameAt(context, item.uri, at)?.let { source = it }
+    }
 
     val rotateAnimation = remember { Animatable(0f) }
     val flipXAnimation = remember { Animatable(1f) }
@@ -133,7 +154,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     }
     val preview: ImageBitmap? = remember(transformed) { transformed?.asImageBitmap() }
     val graded = rememberGradedPreview(colorState, transformed, crop)
-    val changed = rotation != 0 || flipHorizontal || flipVertical || !crop.isFull || !colorState.edit.isIdentity
+    val changed = rotation != 0 || flipHorizontal || flipVertical || !crop.isFull || !colorState.edit.isIdentity ||
+        trim?.isIdentity == false
 
     fun rotate() {
         rotation = (rotation + 90) % 360
@@ -179,7 +201,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         scope.launch {
             val result = runCatching {
                 if (item.isVideo) {
-                    MediaEditor.saveVideo(context, item, spec, color) { progress = it }
+                    MediaEditor.saveVideo(context, item, spec, color, trim) { progress = it }
                 } else {
                     MediaEditor.saveImage(context, item, spec, color)
                 }
@@ -191,6 +213,27 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                 onClose()
             }.onFailure {
                 Toast.makeText(context, strings.editFailed(it.localizedMessage), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // The kept part (its first 10 s) as an animated GIF; the editor stays open for more edits.
+    fun saveGif() {
+        val clip = trim ?: return
+        if (saving) return
+        saving = true
+        savingGif = true
+        progress = 0f
+        val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop)
+        scope.launch {
+            val result = runCatching { VideoClip.saveGif(context, item, spec, clip) { progress = it } }
+            saving = false
+            savingGif = false
+            result.onSuccess {
+                Toast.makeText(context, videoEditStrings.gifSaved, Toast.LENGTH_SHORT).show()
+                onEdited()
+            }.onFailure {
+                Toast.makeText(context, videoEditStrings.gifFailed(it.localizedMessage), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -340,7 +383,24 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                 CompareBadge(colorState)
             }
 
-            EditorBottomArea(colorState, item, source, transformed, enabled = !saving && preview != null) {
+            val currentTrim = trim
+            EditorBottomArea(
+                colorState, item, source, transformed, enabled = !saving && preview != null,
+                trimTools = if (item.isVideo && currentTrim != null) {
+                    {
+                        TrimPanel(
+                            trim = currentTrim,
+                            filmstrip = filmstrip,
+                            enabled = !saving && preview != null,
+                            onTrimChange = { trim = it },
+                            onScrub = { scrubMs = it },
+                            onSaveGif = ::saveGif
+                        )
+                    }
+                } else {
+                    null
+                }
+            ) {
                 EditorToolbar(
                     enabled = !saving && preview != null,
                     onRotate = ::rotate,
@@ -366,7 +426,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         CircularProgressIndicator(color = palette.accent)
                     }
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text(strings.saving, color = Color.White, fontSize = 15.sp)
+                    Text(if (savingGif) videoEditStrings.makingGif else strings.saving, color = Color.White, fontSize = 15.sp)
                 }
             }
         }

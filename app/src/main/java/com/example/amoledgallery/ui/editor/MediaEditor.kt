@@ -30,6 +30,7 @@ import com.example.amoledgallery.ui.editor.color.ColorEdit
 import com.example.amoledgallery.ui.editor.color.ColorEditPipeline
 import com.example.amoledgallery.ui.editor.color.ColorGradeEffect
 import com.example.amoledgallery.ui.editor.color.EnhanceEffect
+import com.example.amoledgallery.ui.editor.video.VideoTrim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -182,13 +183,15 @@ object MediaEditor {
      * A [color] edit adds Enhance first (on the source resolution, before rotate and crop) and the grade last
      * (so the vignette fits the final frame). HDR videos are then tone-mapped to SDR, because the look is
      * defined on SDR colors; without a color edit HDR stays untouched. Audio, frame rate and resolution are
-     * kept either way (Transformer only re-encodes the video track).
+     * kept either way (Transformer only re-encodes the video track). A [trim] keeps only its part of the video
+     * and can drop the sound.
      */
     suspend fun saveVideo(
         context: Context,
         item: MediaItem,
         spec: EditSpec,
         color: ColorEdit = ColorEdit.None,
+        trim: VideoTrim? = null,
         onProgress: (Float) -> Unit
     ): Uri {
         val output = File(context.cacheDir, "edit_${System.currentTimeMillis()}.mp4")
@@ -211,8 +214,19 @@ object MediaEditor {
                         effects += Crop(2f * c.left - 1f, 2f * c.right - 1f, 1f - 2f * c.bottom, 1f - 2f * c.top)
                     }
                     if (!color.grade.isIdentity) effects += ColorGradeEffect(color.grade)
-                    val edited = EditedMediaItem.Builder(ExoMediaItem.fromUri(item.uri))
+                    val source = ExoMediaItem.Builder().setUri(item.uri).apply {
+                        if (trim != null && trim.trims) {
+                            setClippingConfiguration(
+                                ExoMediaItem.ClippingConfiguration.Builder()
+                                    .setStartPositionMs(trim.startMs)
+                                    .setEndPositionMs(trim.endMs)
+                                    .build()
+                            )
+                        }
+                    }.build()
+                    val edited = EditedMediaItem.Builder(source)
                         .setEffects(Effects(emptyList(), effects))
+                        .setRemoveAudio(trim?.mute == true)
                         .build()
 
                     val handler = Handler(Looper.getMainLooper())
@@ -284,7 +298,7 @@ object MediaEditor {
      * merged "external" volume, which inserts into internal storage - SD card originals then got their
      * copy in a same-named album on internal storage.
      */
-    private fun volumeNameOf(context: Context, item: MediaItem): String {
+    internal fun volumeNameOf(context: Context, item: MediaItem): String {
         val fromRow = runCatching {
             context.contentResolver.query(item.uri, arrayOf(MediaStore.MediaColumns.VOLUME_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -294,12 +308,12 @@ object MediaEditor {
             ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
     }
 
-    private fun editedName(item: MediaItem, extension: String): String {
+    internal fun editedName(item: MediaItem, extension: String): String {
         val base = item.displayName.substringBeforeLast('.').ifBlank { "media" }
         return "${base}_edited_${System.currentTimeMillis() / 1000}.$extension"
     }
 
-    private fun insertPending(
+    internal fun insertPending(
         context: Context,
         collection: Uri,
         displayName: String,
@@ -327,7 +341,7 @@ object MediaEditor {
         return context.contentResolver.insert(collection, values) ?: error("MediaStore insert failed")
     }
 
-    private fun publish(context: Context, uri: Uri) {
+    internal fun publish(context: Context, uri: Uri) {
         val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         context.contentResolver.update(uri, values, null, null)
     }
