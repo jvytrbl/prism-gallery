@@ -256,13 +256,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // Grid column count: 2 to 5 (OneUI style pinch-to-zoom, fixed 5 columns as default)
+    // Read straight from the preferences here: gridPrefs is declared further down and not set up yet.
     private val _columnCount = MutableStateFlow(
-        when (com.example.amoledgallery.AmoledGalleryApp.performanceProfile) {
-            com.example.amoledgallery.PerformanceProfile.LOW,
-            com.example.amoledgallery.PerformanceProfile.MEDIUM -> 4
-            com.example.amoledgallery.PerformanceProfile.HIGH,
-            com.example.amoledgallery.PerformanceProfile.ULTRA -> 5
-        }
+        application.getSharedPreferences(GRID_PREFS, Context.MODE_PRIVATE).getInt(KEY_PHOTO_COLUMNS, 0).takeIf { it in 2..5 }
+            ?: when (com.example.amoledgallery.AmoledGalleryApp.performanceProfile) {
+                com.example.amoledgallery.PerformanceProfile.LOW,
+                com.example.amoledgallery.PerformanceProfile.MEDIUM -> 4
+                com.example.amoledgallery.PerformanceProfile.HIGH,
+                com.example.amoledgallery.PerformanceProfile.ULTRA -> 5
+            }
     )
     val columnCount: StateFlow<Int> = _columnCount.asStateFlow()
 
@@ -943,7 +945,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // Tiles per row of the album list and of the sub-albums inside an album; null = the design's default.
-    private val gridPrefs = application.getSharedPreferences("amoled_gallery_grid_prefs", Context.MODE_PRIVATE)
+    private val gridPrefs = application.getSharedPreferences(GRID_PREFS, Context.MODE_PRIVATE)
     private val _albumColumns = MutableStateFlow(gridPrefs.getInt("album_columns", 0).takeIf { it > 0 })
     val albumColumns: StateFlow<Int?> = _albumColumns.asStateFlow()
     private val _subAlbumColumns = MutableStateFlow(gridPrefs.getInt("sub_album_columns", 0).takeIf { it > 0 })
@@ -984,6 +986,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // Pinching out -> fewer columns (larger tiles)
         if (_columnCount.value > 2) {
             _columnCount.value -= 1
+            saveColumnCount()
         }
     }
 
@@ -991,7 +994,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // Pinching in -> more columns (smaller tiles)
         if (_columnCount.value < 5) {
             _columnCount.value += 1
+            saveColumnCount()
         }
+    }
+
+    /** The photo grid keeps the size last chosen (pinch or the menu) across app restarts. */
+    private fun saveColumnCount() {
+        gridPrefs.edit().putInt(KEY_PHOTO_COLUMNS, _columnCount.value).apply()
     }
 
     fun loadMedia() {
@@ -1519,3 +1528,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         ThumbnailManager.getInstance(getApplication()).stopPreindexing()
     }
 }
+
+/** Grid sizes (photo columns, album columns) chosen by the user. */
+private const val GRID_PREFS = "amoled_gallery_grid_prefs"
+private const val KEY_PHOTO_COLUMNS = "photo_columns"
