@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.components
+import androidx.compose.material.icons.rounded.Lock
 import com.example.amoledgallery.ui.i18n.strings
 
 import androidx.compose.foundation.background
@@ -63,7 +64,9 @@ fun MoveToAlbumBottomSheet(
     /** Free space per storage, so each album says what is left where it lies. */
     freeByStorage: Map<com.example.amoledgallery.util.StorageKind, Long> = emptyMap(),
     /** Every album there is, so sub-albums can be moved into too; empty offers [albums] alone. */
-    allAlbums: List<AlbumItem> = emptyList()
+    allAlbums: List<AlbumItem> = emptyList(),
+    /** Moves the selection into the locked folder instead; null leaves the option out. */
+    onMoveToLockedFolder: (() -> Unit)? = null
 ) {
     // Each album followed by the albums inside it, so a sub-album is a target of its own instead of
     // somewhere nothing could be put. [albums] keeps its order (the one chosen for the album list).
@@ -116,6 +119,24 @@ fun MoveToAlbumBottomSheet(
                         onCreateNewAlbum()
                     }
                 )
+            }
+            if (onMoveToLockedFolder != null) {
+                item(key = "locked_folder_option") {
+                    MoveTargetRow(
+                        title = com.example.amoledgallery.ui.i18n.lockedStrings.lockedFolder,
+                        subtitle = com.example.amoledgallery.ui.i18n.lockedStrings.subtitle,
+                        cover = null,
+                        icon = Icons.Rounded.Lock,
+                        highlighted = false,
+                        isSdCard = false,
+                        note = null,
+                        tooBig = false,
+                        onClick = {
+                            onDismiss()
+                            onMoveToLockedFolder()
+                        }
+                    )
+                }
             }
             items(targets, key = { it.first.bucketId }) { (album, depth) ->
                 MoveTargetRow(

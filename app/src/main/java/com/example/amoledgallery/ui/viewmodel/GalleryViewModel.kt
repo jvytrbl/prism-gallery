@@ -129,6 +129,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val cleanupSelection: StateFlow<Map<CleanupCategory, Set<Long>>> = _cleanupSelection.asStateFlow()
     private var cleanupJob: Job? = null
 
+    // ---- Locked folder: encrypted photos and videos in the app's private storage ----------------------
+    private val lockedFolder = com.example.amoledgallery.data.vault.LockedFolder(application)
+    private val _isLockedFolderOpen = MutableStateFlow(false)
+    val isLockedFolderOpen: StateFlow<Boolean> = _isLockedFolderOpen.asStateFlow()
+    /** True between a confirmed unlock and the next lock (leaving, or the app going to the background). */
+    private val _lockedFolderUnlocked = MutableStateFlow(false)
+    val lockedFolderUnlocked: StateFlow<Boolean> = _lockedFolderUnlocked.asStateFlow()
+    private val _lockedEntries = MutableStateFlow<List<com.example.amoledgallery.data.vault.LockedEntry>>(emptyList())
+    val lockedEntries: StateFlow<List<com.example.amoledgallery.data.vault.LockedEntry>> = _lockedEntries.asStateFlow()
+    /** Progress of moving files in (0..1), or null when nothing is being moved. */
+    private val _lockedMoveProgress = MutableStateFlow<Float?>(null)
+    val lockedMoveProgress: StateFlow<Float?> = _lockedMoveProgress.asStateFlow()
+    /** Entries just encrypted, waiting for Android's "delete the originals?" confirmation; removed again if declined. */
+    private var pendingLockedMove: List<com.example.amoledgallery.data.vault.LockedEntry>? = null
+
     // Raw unfiltered media items
     private val _rawMedia = MutableStateFlow<List<MediaItem>>(emptyList())
 
@@ -814,6 +829,115 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _cleanupSelection.value = _cleanupSelection.value.mapValues { (_, selected) -> selected - ids }
     }
 
+    // ---- Locked folder ---------------------------------------------------------------------------------
+
+    fun openLockedFolder() {
+        clearSelection()
+        _isLockedFolderOpen.value = true
+    }
+
+    /** Leaving locks it again and removes every decrypted copy. */
+    fun closeLockedFolder() {
+        _isLockedFolderOpen.value = false
+        lockLockedFolder()
+    }
+
+    fun lockLockedFolder() {
+        _lockedFolderUnlocked.value = false
+        _lockedEntries.value = emptyList()
+        lockedFolder.closeAll()
+    }
+
+    /** Called after the system prompt confirmed the user. */
+    fun onLockedFolderUnlocked() {
+        _lockedFolderUnlocked.value = true
+        viewModelScope.launch { refreshLockedEntries() }
+    }
+
+    private suspend fun refreshLockedEntries() {
+        _lockedEntries.value = runCatching { lockedFolder.list() }.getOrElse {
+            _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.failed(it.localizedMessage))
+            emptyList()
+        }
+    }
+
+    suspend fun lockedThumbnail(entry: com.example.amoledgallery.data.vault.LockedEntry) = lockedFolder.thumbnail(entry)
+
+    suspend fun openLocked(entry: com.example.amoledgallery.data.vault.LockedEntry): java.io.File? =
+        runCatching { lockedFolder.open(entry) }.onFailure {
+            _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.failed(it.localizedMessage))
+        }.getOrNull()
+
+    /**
+     * Encrypts copies of [items] into the locked folder, then asks Android to delete the originals (a deleted
+     * original doesn't sit in the trash for 30 days). If the user declines, the copies are removed again.
+     */
+    fun moveToLockedFolder(items: List<MediaItem>) {
+        if (items.isEmpty() || _lockedMoveProgress.value != null) return
+        viewModelScope.launch {
+            val strings = com.example.amoledgallery.ui.i18n.lockedStrings
+            val added = ArrayList<com.example.amoledgallery.data.vault.LockedEntry>()
+            _lockedMoveProgress.value = 0f
+            try {
+                for ((i, item) in items.withIndex()) {
+                    added += lockedFolder.add(item)
+                    _lockedMoveProgress.value = (i + 1f) / items.size
+                }
+            } catch (e: Exception) {
+                added.forEach { runCatching { lockedFolder.delete(it) } }
+                _lockedMoveProgress.value = null
+                _userMessage.emit(strings.failed(e.localizedMessage))
+                return@launch
+            }
+            _lockedMoveProgress.value = null
+            pendingLockedMove = added
+            val pendingIntent = withContext(Dispatchers.IO) { repository.createDeleteRequest(items.map { it.uri }) }
+            if (pendingIntent != null) {
+                _pendingIntentSender.emit(pendingIntent)
+            } else {
+                finishLockedMove()
+            }
+        }
+    }
+
+    private suspend fun finishLockedMove() {
+        val moved = pendingLockedMove ?: return
+        pendingLockedMove = null
+        clearSelection()
+        _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.moved(moved.size))
+        if (_lockedFolderUnlocked.value) refreshLockedEntries()
+        loadMedia()
+    }
+
+    private fun cancelLockedMove() {
+        val added = pendingLockedMove ?: return
+        pendingLockedMove = null
+        viewModelScope.launch {
+            added.forEach { runCatching { lockedFolder.delete(it) } }
+            _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.nothingMoved)
+        }
+    }
+
+    /** Unlock & move back: the file returns to the gallery and leaves the locked folder. */
+    fun restoreLocked(entry: com.example.amoledgallery.data.vault.LockedEntry) {
+        viewModelScope.launch {
+            runCatching { lockedFolder.restore(entry) }
+                .onSuccess {
+                    _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.movedBack)
+                    refreshLockedEntries()
+                    loadMedia()
+                }
+                .onFailure { _userMessage.emit(com.example.amoledgallery.ui.i18n.lockedStrings.failed(it.localizedMessage)) }
+        }
+    }
+
+    fun deleteLocked(entry: com.example.amoledgallery.data.vault.LockedEntry) {
+        viewModelScope.launch {
+            runCatching { lockedFolder.delete(entry) }
+            refreshLockedEntries()
+        }
+    }
+
     // Tiles per row of the album list and of the sub-albums inside an album; null = the design's default.
     private val gridPrefs = application.getSharedPreferences("amoled_gallery_grid_prefs", Context.MODE_PRIVATE)
     private val _albumColumns = MutableStateFlow(gridPrefs.getInt("album_columns", 0).takeIf { it > 0 })
@@ -1095,10 +1219,16 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         pendingAlbumRename = null
         pendingAlbumDelete = null
         pendingCleanupTrash = null
+        cancelLockedMove()
     }
 
     fun onIntentSenderSuccess() {
         viewModelScope.launch {
+            // The originals of files just moved into the locked folder are deleted: the move is done.
+            if (pendingLockedMove != null) {
+                finishLockedMove()
+                return@launch
+            }
             val rename = pendingRename
             val move = pendingMove
             val albumRename = pendingAlbumRename

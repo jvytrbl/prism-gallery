@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 10-11 backups: everything as before, except the locked folder. Its master key can't leave the phone,
+     so a backed-up copy could never be opened; it stays on the device only. -->
+<full-backup-content>
+    <exclude domain="file" path="locked/" />
+</full-backup-content>

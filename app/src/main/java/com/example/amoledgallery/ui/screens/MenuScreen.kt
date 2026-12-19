@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.rounded.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import com.example.amoledgallery.ui.i18n.cleanupStrings
 import com.example.amoledgallery.ui.theme.AppStyle
 import com.example.amoledgallery.ui.theme.applyStyle
@@ -132,6 +134,7 @@ fun MenuScreen(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenDuplicates: () -> Unit = {},
+    onOpenLockedFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
     // iOS settings pages
     loadStorageStats: suspend () -> com.example.amoledgallery.data.MediaRepository.MediaStorageStats? = { null },
@@ -261,6 +264,7 @@ fun MenuScreen(
                             onOpenFavorites = onOpenFavorites,
                             onOpenTrash = onOpenTrash,
                             onOpenDuplicates = onOpenDuplicates,
+                            onOpenLockedFolder = onOpenLockedFolder,
                             onOpenDesign = openDesign,
                             onOpenSettings = openSettings,
                             onOpenStorage = openStorage,
@@ -282,6 +286,7 @@ fun MenuScreen(
                             onOpenFavorites = onOpenFavorites,
                             onOpenTrash = onOpenTrash,
                             onOpenDuplicates = onOpenDuplicates,
+                            onOpenLockedFolder = onOpenLockedFolder,
                             onOpenDesign = openDesign,
                             onOpenSettings = openSettings,
                             onOpenStorage = openStorage,
@@ -299,6 +304,7 @@ fun MenuScreen(
                                 onOpenFavorites = onOpenFavorites,
                                 onOpenTrash = onOpenTrash,
                                 onOpenDuplicates = onOpenDuplicates,
+                            onOpenLockedFolder = onOpenLockedFolder,
                                 onOpenDesign = openDesign,
                                 onOpenSettings = openSettings,
                                 onOpenStorage = openStorage,
@@ -309,7 +315,8 @@ fun MenuScreen(
                                 rows = listOf(
                                     ListRow(strings.favorites, icon = Icons.Rounded.Favorite, value = "$favoriteCount", onClick = onOpenFavorites),
                                     ListRow(strings.recentlyDeleted, icon = Icons.Rounded.Delete, value = "$trashedCount", onClick = onOpenTrash),
-                                    ListRow(cleanupStrings.cleanUp, icon = Icons.Rounded.CleaningServices, onClick = onOpenDuplicates)
+                                    ListRow(cleanupStrings.cleanUp, icon = Icons.Rounded.CleaningServices, onClick = onOpenDuplicates),
+                                    ListRow(lockedStrings.lockedFolder, icon = Icons.Rounded.Lock, onClick = onOpenLockedFolder)
                                 )
                             )
                             ThemedListSection(
@@ -330,6 +337,7 @@ fun MenuScreen(
                             onOpenFavorites = onOpenFavorites,
                             onOpenTrash = onOpenTrash,
                             onOpenDuplicates = onOpenDuplicates,
+                            onOpenLockedFolder = onOpenLockedFolder,
                             onOpenDesign = openDesign,
                             onOpenSettings = openSettings,
                             onOpenStorage = openStorage,
