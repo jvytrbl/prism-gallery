@@ -1,5 +1,7 @@
 package com.example.amoledgallery.ui.editor
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import com.example.amoledgallery.ui.editor.video.TrimPanel
 import com.example.amoledgallery.ui.editor.video.VideoClip
 import com.example.amoledgallery.ui.editor.video.VideoTrim
@@ -122,6 +124,9 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     var flipHorizontal by remember { mutableStateOf(false) }
     var flipVertical by remember { mutableStateOf(false) }
     var crop by remember { mutableStateOf(NormalizedRect.Full) }
+    // Straighten (Crop tab dial): clockwise degrees, and whether the dial is held (the preview then shows a grid).
+    var straighten by remember { mutableFloatStateOf(0f) }
+    var straightening by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     // Adjust and Enhance (ui/editor/color).
@@ -155,6 +160,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     val preview: ImageBitmap? = remember(transformed) { transformed?.asImageBitmap() }
     val graded = rememberGradedPreview(colorState, transformed, crop)
     val changed = rotation != 0 || flipHorizontal || flipVertical || !crop.isFull || !colorState.edit.isIdentity ||
+        straighten != 0f ||
         trim?.isIdentity == false
 
     fun rotate() {
@@ -170,6 +176,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     fun mirrorHorizontally() {
         if (rotation % 180 == 0) flipHorizontal = !flipHorizontal else flipVertical = !flipVertical
         crop = crop.flipHorizontal()
+        // A mirrored tilt leans the other way.
+        straighten = -straighten
         scope.launch {
             flipXAnimation.snapTo(-1f)
             flipXAnimation.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 350f))
@@ -179,6 +187,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     fun mirrorVertically() {
         if (rotation % 180 == 0) flipVertical = !flipVertical else flipHorizontal = !flipHorizontal
         crop = crop.flipVertical()
+        straighten = -straighten
         scope.launch {
             flipYAnimation.snapTo(-1f)
             flipYAnimation.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 350f))
@@ -190,13 +199,14 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         flipHorizontal = false
         flipVertical = false
         crop = NormalizedRect.Full
+        straighten = 0f
     }
 
     fun save() {
         if (saving || !changed) return
         saving = true
         progress = 0f
-        val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop)
+        val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop, straighten)
         val color = colorState.edit
         scope.launch {
             val result = runCatching {
@@ -224,7 +234,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         saving = true
         savingGif = true
         progress = 0f
-        val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop)
+        val spec = EditSpec(rotation, flipHorizontal, flipVertical, crop, straighten)
         scope.launch {
             val result = runCatching { VideoClip.saveGif(context, item, spec, clip) { progress = it } }
             saving = false
@@ -344,11 +354,29 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                             )
                         }
                 ) {
-                    drawImage(
-                        image = if (graded != null && !colorState.comparing) graded.image else image,
-                        dstOffset = IntOffset(imageRect.left.roundToInt(), imageRect.top.roundToInt()),
-                        dstSize = IntSize(imageRect.width.roundToInt(), imageRect.height.roundToInt())
-                    )
+                    // Straightened: turned about the centre and zoomed so no empty corner shows, as the export does.
+                    val tiltScale = Straighten.coverScale(imageRect.width, imageRect.height, straighten)
+                    clipRect(imageRect.left, imageRect.top, imageRect.right, imageRect.bottom) {
+                        withTransform({
+                            rotate(straighten, imageRect.center)
+                            scale(tiltScale, tiltScale, imageRect.center)
+                        }) {
+                            drawImage(
+                                image = if (graded != null && !colorState.comparing) graded.image else image,
+                                dstOffset = IntOffset(imageRect.left.roundToInt(), imageRect.top.roundToInt()),
+                                dstSize = IntSize(imageRect.width.roundToInt(), imageRect.height.roundToInt())
+                            )
+                        }
+                    }
+                    // A fine grid over the whole picture while the dial is held, to line up horizons and walls.
+                    if (straightening) {
+                        for (i in 1..5) {
+                            val gx = imageRect.left + imageRect.width * i / 6f
+                            val gy = imageRect.top + imageRect.height * i / 6f
+                            drawLine(Color.White.copy(alpha = 0.35f), Offset(gx, imageRect.top), Offset(gx, imageRect.bottom), 1.dp.toPx())
+                            drawLine(Color.White.copy(alpha = 0.35f), Offset(imageRect.left, gy), Offset(imageRect.right, gy), 1.dp.toPx())
+                        }
+                    }
                     val cropRect = cropRectIn(imageRect, crop)
                     val shade = Color.Black.copy(alpha = 0.55f)
                     // Dim everything outside the crop.
@@ -401,13 +429,22 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                     null
                 }
             ) {
-                EditorToolbar(
-                    enabled = !saving && preview != null,
-                    onRotate = ::rotate,
-                    onMirrorHorizontally = ::mirrorHorizontally,
-                    onMirrorVertically = ::mirrorVertically,
-                    onReset = ::reset
-                )
+                Column {
+                    StraightenDial(
+                        degrees = straighten,
+                        enabled = !saving && preview != null,
+                        onChange = { straighten = it },
+                        onActiveChange = { straightening = it },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    )
+                    EditorToolbar(
+                        enabled = !saving && preview != null,
+                        onRotate = ::rotate,
+                        onMirrorHorizontally = ::mirrorHorizontally,
+                        onMirrorVertically = ::mirrorVertically,
+                        onReset = ::reset
+                    )
+                }
             }
         }
 

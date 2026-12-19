@@ -141,7 +141,7 @@ object VideoClip {
     }
 
     private fun applySpec(frame: Bitmap, spec: EditSpec): Bitmap {
-        val turned = MediaEditor.transform(frame, spec.rotation, spec.flipHorizontal, spec.flipVertical)
+        val turned = MediaEditor.straighten(MediaEditor.transform(frame, spec.rotation, spec.flipHorizontal, spec.flipVertical), spec.straighten)
         val c = spec.crop
         if (c.isFull) return turned
         val x = (c.left * turned.width).roundToInt().coerceIn(0, turned.width - 1)

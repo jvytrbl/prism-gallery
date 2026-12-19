@@ -72,6 +72,7 @@ import com.example.amoledgallery.ui.screens.MediaDetailScreen
 import com.example.amoledgallery.ui.screens.MenuScreen
 import com.example.amoledgallery.ui.screens.PermissionScreen
 import com.example.amoledgallery.ui.screens.CleanupScreen
+import com.example.amoledgallery.ui.collage.CollageScreen
 import com.example.amoledgallery.ui.screens.TrashScreen
 import com.example.amoledgallery.ui.theme.AmoledGalleryTheme
 import com.example.amoledgallery.ui.theme.LocalAppTheme
@@ -256,6 +257,8 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
     val currentSubAlbums by viewModel.currentSubAlbums.collectAsStateWithLifecycle()
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val isTrashOpen by viewModel.isTrashOpen.collectAsStateWithLifecycle()
+    // Photos picked for the collage maker while it is open.
+    var collageItems by remember { mutableStateOf<List<com.example.amoledgallery.model.MediaItem>?>(null) }
     val isCleanupOpen by viewModel.isCleanupOpen.collectAsStateWithLifecycle()
     val cleanupSections by viewModel.cleanupSections.collectAsStateWithLifecycle()
     val cleanupSelection by viewModel.cleanupSelection.collectAsStateWithLifecycle()
@@ -658,6 +661,11 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                     )
                 }
 
+                // The collage maker takes 2-6 still photos (no videos, no GIFs) from the selection.
+                val selectedStillPhotos = remember(selectedIds, allItems, albumMedia) {
+                    (allItems + albumMedia).distinctBy { it.id }
+                        .filter { it.id in selectedIds && !it.isVideo && !it.mimeType.equals("image/gif", ignoreCase = true) }
+                }
                 AnimatedVisibility(
                     visible = !isFullscreenViewer && isSelectionMode,
                     enter = barEnter,
@@ -680,7 +688,9 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                             }
                         },
                         onMove = { viewModel.openMoveSheet() },
-                        onDelete = { viewModel.trashSelectedMedia() }
+                        onDelete = { viewModel.trashSelectedMedia() },
+                        onCollage = { collageItems = selectedStillPhotos },
+                        collageEnabled = selectedStillPhotos.size in 2..6 && selectedStillPhotos.size == selectedIds.size
                     )
                 }
             }
@@ -791,6 +801,14 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
             }
         }
         }
+    }
+
+    // The collage maker, over everything; saving reloads the gallery and ends the selection.
+    collageItems?.let { picked ->
+        CollageScreen(items = picked, onClose = {
+            collageItems = null
+            viewModel.clearSelection()
+        })
     }
 
     // In-app progress dialog for media move / album migration, styled per design language.
