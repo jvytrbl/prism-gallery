@@ -6,7 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -84,6 +84,7 @@ fun thumbnailRequest(context: android.content.Context, item: MediaItem): ImageRe
         .build()
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MediaGridItem(
     item: MediaItem,
@@ -91,7 +92,9 @@ fun MediaGridItem(
     modifier: Modifier = Modifier,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    isFavorite: Boolean = false
+    isFavorite: Boolean = false,
+    /** A hold on the tile; null where holding does nothing (the main grid has its own drag-select). */
+    onLongClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -106,7 +109,9 @@ fun MediaGridItem(
     // single lookup was therefore rejected as "wrong size", so the memory cache never served a hit
     // and every tile re-decoded its JPEG from disk on each scroll-in - the main cause of scroll jank.
     val quality = AmoledGalleryApp.performanceProfile
-    val imageRequest = remember(item.id, item.dateModified, quality, context) { thumbnailRequest(context, item) }
+    // The size follows the grid's column count (snapshot state), so pinching re-requests a matching size.
+    val thumbnailPx = ThumbnailManager.getInstance(context).thumbnailPx
+    val imageRequest = remember(item.id, item.dateModified, quality, thumbnailPx, context) { thumbnailRequest(context, item) }
 
     val theme = LocalAppTheme.current
     val placeholder = if (theme.palette.isLight) LightPlaceholder else DarkPlaceholder
@@ -124,7 +129,7 @@ fun MediaGridItem(
     if (theme.language == DesignLanguage.GOOGLE_EXPRESSIVE) {
         ExpressiveTile(
             item, imageRequest, placeholder, theme, isSelectionMode, selected, isFavorite, openAwareClick,
-            modifier.onPlaced { coordinatesHolder[0] = it }
+            modifier.onPlaced { coordinatesHolder[0] = it }, onLongClick
         )
         return
     }
@@ -143,7 +148,7 @@ fun MediaGridItem(
             placeholder = placeholder,
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(onClick = openAwareClick)
+                .combinedClickable(onClick = openAwareClick, onLongClick = onLongClick)
         )
 
         if (selected) {
@@ -275,6 +280,7 @@ fun MediaGridItem(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ExpressiveTile(
     item: MediaItem,
@@ -285,7 +291,8 @@ private fun ExpressiveTile(
     selected: Boolean,
     isFavorite: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    onLongClick: (() -> Unit)? = null
 ) {
     val palette = theme.palette
     val baseRadius = theme.shapes.gridItemCornerRadius
@@ -337,7 +344,7 @@ private fun ExpressiveTile(
                         Modifier
                     }
                 )
-                .clickable(onClick = onClick)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
         )
 
         if (item.isVideo) VideoBadge(item, theme.language)

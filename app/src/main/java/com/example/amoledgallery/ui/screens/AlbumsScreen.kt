@@ -665,10 +665,14 @@ fun AlbumsScreen(
                             // Holding arranges the list - but not while albums are being ticked, where a
                             // hold would otherwise pick one up mid-selection.
                             if (!isInsideAlbum && albums.isNotEmpty() && !albumSelectMode && albumSearchTerm == null) {
-                                Modifier.pointerInput(albums, albumGridState, albumSelectMode) {
+                                Modifier.pointerInput(albums, albumGridState, albumSelectMode, outerPadding) {
                                     val albumKeys = albums.map { it.bucketId }.toSet()
                                     var startPointer = Offset.Zero
                                     var moved = false
+                                    // The grid reports tile offsets from the start of its content, after its
+                                    // padding; touches arrive in the grid's own coordinates, padding included.
+                                    // Without this, a hold below the glass/iOS header picked the album a row lower.
+                                    fun padding() = Offset(outerPadding.toPx(), albumGridState.layoutInfo.beforeContentPadding.toFloat())
                                     fun albumAt(pos: Offset) = albumGridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
                                         info.key in albumKeys &&
                                             pos.x >= info.offset.x && pos.x <= info.offset.x + info.size.width &&
@@ -683,7 +687,7 @@ fun AlbumsScreen(
                                             val info = albumGridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
                                             val anchor = info?.let {
                                                 Rect(
-                                                    gridOriginInRoot + Offset(it.offset.x.toFloat(), it.offset.y.toFloat()),
+                                                    gridOriginInRoot + padding() + Offset(it.offset.x.toFloat(), it.offset.y.toFloat()),
                                                     androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())
                                                 )
                                             }
@@ -694,7 +698,9 @@ fun AlbumsScreen(
                                         draggedKey = null
                                     }
                                     detectDragGesturesAfterLongPress(
-                                        onDragStart = { pos ->
+                                        onDragStart = { touch ->
+                                            // From here on, positions are in content coordinates, like the tiles'.
+                                            val pos = touch - padding()
                                             val info = albumAt(pos) ?: return@detectDragGesturesAfterLongPress
                                             draggedKey = info.key as String
                                             arranged = albums
@@ -724,9 +730,10 @@ fun AlbumsScreen(
                                             // Near the top or bottom edge: scroll the list along.
                                             val edge = 90.dp.toPx()
                                             val height = albumGridState.layoutInfo.viewportSize.height
+                                            val onScreenY = dragPointer.y + padding().y
                                             val scroll = when {
-                                                dragPointer.y < edge -> -18f
-                                                dragPointer.y > height - edge -> 18f
+                                                onScreenY < edge -> -18f
+                                                onScreenY > height - edge -> 18f
                                                 else -> 0f
                                             }
                                             if (scroll != 0f) coroutineScope.launch { albumGridState.scrollBy(scroll) }

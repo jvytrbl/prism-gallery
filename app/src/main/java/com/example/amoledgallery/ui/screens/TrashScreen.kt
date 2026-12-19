@@ -1,7 +1,14 @@
 package com.example.amoledgallery.ui.screens
 import com.example.amoledgallery.ui.i18n.strings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.LaunchedEffect
+import com.example.amoledgallery.ui.design.ThemedButton
+import com.example.amoledgallery.ui.design.bottomBarContentPadding
+import com.example.amoledgallery.ui.i18n.trashSelectionStrings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,6 +57,8 @@ import com.example.amoledgallery.ui.design.HazeSource
 /**
  * MediaStore trash. Tapping an item opens it in the fullscreen viewer (in its reduced trash mode, with
  * restore and delete permanently); everything can be restored or deleted at once through the top bar.
+ * Holding an item, or "Select", starts picking several: taps then tick and untick, and the bar at the bottom
+ * restores or deletes just those.
  */
 @Composable
 fun TrashScreen(
@@ -58,9 +67,25 @@ fun TrashScreen(
     onItemClick: (MediaItem, Int) -> Unit,
     onRestoreAll: () -> Unit,
     onEmptyTrash: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRestoreItems: (List<MediaItem>) -> Unit = {},
+    onDeleteItems: (List<MediaItem>) -> Unit = {},
+    initialSelection: Set<Long>? = null
 ) {
     var showEmptyConfirmDialog by remember { mutableStateOf(false) }
+    var showDeleteSelectedDialog by remember { mutableStateOf(false) }
+    // null = not picking; otherwise the ticked ids (possibly none yet).
+    var selection by remember { mutableStateOf(initialSelection) }
+    val selecting = selection != null
+    // Items that left the trash (restored or deleted, here or from the viewer) drop out of the selection.
+    LaunchedEffect(trashedItems) {
+        selection?.let { current ->
+            val ids = trashedItems.mapTo(HashSet()) { it.id }
+            selection = if (trashedItems.isEmpty()) null else current.filterTo(HashSet()) { it in ids }
+        }
+    }
+    BackHandler(enabled = selecting) { selection = null }
+    val selectedItems = selection?.let { ids -> trashedItems.filter { it.id in ids } }.orEmpty()
     val theme = LocalAppTheme.current
     val palette = theme.palette
     val compactActions = trashedItems.isNotEmpty() &&
@@ -85,14 +110,14 @@ fun TrashScreen(
                         start = theme.shapes.gridHorizontalPadding,
                         end = theme.shapes.gridHorizontalPadding,
                         top = statusBarTop + if (compactActions) 112.dp else 64.dp,
-                        bottom = navigationBottom + 24.dp
+                        bottom = navigationBottom + if (selecting) 104.dp else 24.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing),
                     verticalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing)
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = strings.trashInfo,
+                            text = strings.trashInfo + "\n" + trashSelectionStrings.holdToSelect,
                             color = palette.textMuted,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -104,7 +129,17 @@ fun TrashScreen(
                     items(trashedItems, key = { it.id }, contentType = { "media_tile" }) { item ->
                         MediaGridItem(
                             item = item,
-                            onClick = { onItemClick(item, trashedItems.indexOf(item)) },
+                            onClick = {
+                                val current = selection
+                                if (current != null) {
+                                    selection = if (item.id in current) current - item.id else current + item.id
+                                } else {
+                                    onItemClick(item, trashedItems.indexOf(item))
+                                }
+                            },
+                            isSelectionMode = selecting,
+                            isSelected = selection?.contains(item.id) == true,
+                            onLongClick = { selection = (selection ?: emptySet()) + item.id },
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clipToBounds()
@@ -115,8 +150,8 @@ fun TrashScreen(
         }
 
         ThemedTopBar(
-            title = strings.trash,
-            subtitle = if (trashedItems.isEmpty()) null else strings.items(trashedItems.size),
+            title = if (selecting) strings.itemsSelected(selectedItems.size) else strings.trash,
+            subtitle = if (trashedItems.isEmpty() || selecting) null else strings.items(trashedItems.size),
             onBack = onBack,
             hazeState = trashHaze,
             modifier = Modifier.align(Alignment.TopCenter),
@@ -124,18 +159,80 @@ fun TrashScreen(
             // no room for strings.trash; they get a compact second row instead.
             secondaryActions = if (compactActions) {
                 {
-                    ThemedChipAction(strings.restore, palette.accent, onRestoreAll, trashHaze)
-                    ThemedChipAction(strings.emptyAction, palette.destructive, { showEmptyConfirmDialog = true }, trashHaze)
+                    if (selecting) {
+                        val all = selectedItems.size == trashedItems.size
+                        ThemedChipAction(
+                            if (all) strings.deselectAllItems else strings.selectAllItems, palette.accent,
+                            { selection = if (all) emptySet() else trashedItems.mapTo(HashSet()) { it.id } }, trashHaze
+                        )
+                        ThemedChipAction(strings.cancel, palette.textMuted, { selection = null }, trashHaze)
+                    } else {
+                        ThemedChipAction(strings.select, palette.accent, { selection = emptySet() }, trashHaze)
+                        ThemedChipAction(strings.restore, palette.accent, onRestoreAll, trashHaze)
+                        ThemedChipAction(strings.emptyAction, palette.destructive, { showEmptyConfirmDialog = true }, trashHaze)
+                    }
                 }
             } else {
                 null
             }
         ) {
             if (trashedItems.isNotEmpty() && !compactActions) {
-                TopBarTextAction(strings.restore, palette.accent, onRestoreAll)
-                TopBarTextAction(strings.emptyAction, palette.destructive) { showEmptyConfirmDialog = true }
+                if (selecting) {
+                    val all = selectedItems.size == trashedItems.size
+                    TopBarTextAction(if (all) strings.deselectAllItems else strings.selectAllItems, palette.accent) {
+                        selection = if (all) emptySet() else trashedItems.mapTo(HashSet()) { it.id }
+                    }
+                    TopBarTextAction(strings.cancel, palette.textMuted) { selection = null }
+                } else {
+                    TopBarTextAction(strings.select, palette.accent) { selection = emptySet() }
+                    TopBarTextAction(strings.restore, palette.accent, onRestoreAll)
+                    TopBarTextAction(strings.emptyAction, palette.destructive) { showEmptyConfirmDialog = true }
+                }
             }
         }
+
+        // Restore or delete just what is ticked.
+        if (selecting && selectedItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = bottomBarContentPadding(20.dp)),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ThemedButton(
+                    text = trashSelectionStrings.restoreCount(selectedItems.size),
+                    onClick = {
+                        onRestoreItems(selectedItems)
+                        selection = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ThemedButton(
+                    text = trashSelectionStrings.deleteCount(selectedItems.size),
+                    onClick = { showDeleteSelectedDialog = true },
+                    style = DialogButtonStyle.Destructive,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    if (showDeleteSelectedDialog) {
+        ThemedDialog(
+            onDismissRequest = { showDeleteSelectedDialog = false },
+            title = trashSelectionStrings.deleteSelectedTitle,
+            message = trashSelectionStrings.deleteSelectedMessage(selectedItems.size),
+            buttons = listOf(
+                DialogButton(strings.cancel, DialogButtonStyle.Cancel) { showDeleteSelectedDialog = false },
+                DialogButton(strings.deletePermanently, DialogButtonStyle.Destructive) {
+                    showDeleteSelectedDialog = false
+                    onDeleteItems(selectedItems)
+                    selection = null
+                }
+            )
+        )
     }
 
     if (showEmptyConfirmDialog) {

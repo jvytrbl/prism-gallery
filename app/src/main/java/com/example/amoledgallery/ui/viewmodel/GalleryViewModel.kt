@@ -342,6 +342,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     init {
         loadFavorites()
         ThumbnailManager.getInstance(application).quality = _graphicsQuality.value
+        // Thumbnails are made at the size the grid's tiles really have.
+        viewModelScope.launch { _columnCount.collect { ThumbnailManager.getInstance(application).gridColumns = it } }
 
         // Everything under content://media, so changes on the SD card and on USB storage count too.
         application.contentResolver.registerContentObserver(
@@ -996,6 +998,38 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 _pendingIntentSender.emit(pendingIntent)
             } else {
                 _userMessage.emit(strings.allRestored)
+                loadTrash()
+                loadMedia()
+            }
+        }
+    }
+
+    /** Restores the items picked in Recently deleted. */
+    fun restoreTrashItems(items: List<MediaItem>) {
+        viewModelScope.launch {
+            val uris = items.map { it.uri }
+            if (uris.isEmpty()) return@launch
+            val pendingIntent = withContext(Dispatchers.IO) { repository.createTrashRequest(uris, trash = false) }
+            if (pendingIntent != null) {
+                _pendingIntentSender.emit(pendingIntent)
+            } else {
+                _userMessage.emit(strings.restored)
+                loadTrash()
+                loadMedia()
+            }
+        }
+    }
+
+    /** Deletes the items picked in Recently deleted for good (Android asks to confirm). */
+    fun deleteTrashItemsPermanently(items: List<MediaItem>) {
+        viewModelScope.launch {
+            val uris = items.map { it.uri }
+            if (uris.isEmpty()) return@launch
+            val pendingIntent = withContext(Dispatchers.IO) { repository.createDeleteRequest(uris) }
+            if (pendingIntent != null) {
+                _pendingIntentSender.emit(pendingIntent)
+            } else {
+                _userMessage.emit(strings.deletedPermanently)
                 loadTrash()
                 loadMedia()
             }
