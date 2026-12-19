@@ -112,7 +112,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Screens pushed over the main tabs. */
-private enum class PushedScreen { FAVORITES, TRASH, CLEANUP }
+private enum class PushedScreen { FAVORITES, TRASH, CLEANUP, LOCKED }
 
 class MainActivity : ComponentActivity() {
 
@@ -190,7 +190,12 @@ fun GalleryApp(
     val mediaOpenOrigin = remember { MediaOpenOrigin() }
     // An edited copy was saved: reload so it shows up in the grid and its album.
     val onMediaEdited: () -> Unit = remember(viewModel) { { viewModel.refreshAfterEdit() } }
+    // "Move to Locked folder" (viewer menu, Move sheet) goes through the screen-lock check and the first-use warning.
+    val lockedMove = remember { com.example.amoledgallery.ui.screens.LockedMoveRequest() }
+    val lockedMoveProgress by viewModel.lockedMoveProgress.collectAsStateWithLifecycle()
+    val requestLockedMove: (List<com.example.amoledgallery.model.MediaItem>) -> Unit = remember(lockedMove) { { items -> lockedMove.pending = items } }
     CompositionLocalProvider(
+        com.example.amoledgallery.ui.screens.LocalMoveToLockedFolder provides requestLockedMove,
         LocalMediaOpenOrigin provides mediaOpenOrigin,
         LocalGraphicsQuality provides graphicsQuality,
         LocalRootHaze provides rootHaze,
@@ -216,6 +221,9 @@ fun GalleryApp(
                         )
                     } else {
                         GalleryAppContent(viewModel, contentHaze)
+                        com.example.amoledgallery.ui.screens.LockedMoveHost(lockedMove, lockedMoveProgress) { items ->
+                            viewModel.moveToLockedFolder(items)
+                        }
                     }
                 }
             }
@@ -259,7 +267,12 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
     val isTrashOpen by viewModel.isTrashOpen.collectAsStateWithLifecycle()
     // Photos picked for the collage maker while it is open.
     var collageItems by remember { mutableStateOf<List<com.example.amoledgallery.model.MediaItem>?>(null) }
+    val moveToLocked = com.example.amoledgallery.ui.screens.LocalMoveToLockedFolder.current
     val isCleanupOpen by viewModel.isCleanupOpen.collectAsStateWithLifecycle()
+    val isLockedFolderOpen by viewModel.isLockedFolderOpen.collectAsStateWithLifecycle()
+    val lockedFolderUnlocked by viewModel.lockedFolderUnlocked.collectAsStateWithLifecycle()
+    val lockedEntries by viewModel.lockedEntries.collectAsStateWithLifecycle()
+    val lockedMoveProgressHere by viewModel.lockedMoveProgress.collectAsStateWithLifecycle()
     val cleanupSections by viewModel.cleanupSections.collectAsStateWithLifecycle()
     val cleanupSelection by viewModel.cleanupSelection.collectAsStateWithLifecycle()
     val cleanupProgress by viewModel.cleanupProgress.collectAsStateWithLifecycle()
@@ -392,6 +405,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
             isFavoritesOpen -> PushedScreen.FAVORITES
             isTrashOpen -> PushedScreen.TRASH
             isCleanupOpen -> PushedScreen.CLEANUP
+            isLockedFolderOpen -> PushedScreen.LOCKED
             else -> null
         }
         // Opening a tab or a pushed screen lets the Gemini glass surfaces on it play their animation once.
@@ -584,6 +598,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                                         onOpenFavorites = { isFavoritesOpen = true },
                                         onOpenTrash = { viewModel.openTrash() },
                                         onOpenDuplicates = { viewModel.openCleanup() },
+                                        onOpenLockedFolder = { viewModel.openLockedFolder() },
                                         loadStorageStats = { viewModel.loadStorageStats() },
                                         onEmptyTrash = { viewModel.emptyTrash() },
                                         onOpenLibrary = { viewModel.selectTab(GalleryTab.BILDER) },
@@ -705,7 +720,11 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                     onCreateNewAlbum = { showCreateAlbumFromMove = true },
                     selectionCount = selectedIds.size,
                     selectionBytes = selectionBytes,
-                    freeByStorage = freeByStorage
+                    freeByStorage = freeByStorage,
+                    onMoveToLockedFolder = {
+                        val picked = (allItems + albumMedia).distinctBy { it.id }.filter { it.id in selectedIds }
+                        moveToLocked?.invoke(picked)
+                    }
                 )
             }
 
@@ -781,6 +800,22 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                                 )
                             }
                         }
+                    }
+
+                    PushedScreen.LOCKED -> {
+                        BackHandler(enabled = isLockedFolderOpen) { viewModel.closeLockedFolder() }
+                        com.example.amoledgallery.ui.screens.LockedFolderScreen(
+                            unlocked = lockedFolderUnlocked,
+                            entries = lockedEntries,
+                            moving = lockedMoveProgressHere,
+                            onBack = { viewModel.closeLockedFolder() },
+                            onUnlocked = { viewModel.onLockedFolderUnlocked() },
+                            onLock = { viewModel.lockLockedFolder() },
+                            loadThumbnail = { viewModel.lockedThumbnail(it) },
+                            openFile = { viewModel.openLocked(it) },
+                            onMoveBack = { viewModel.restoreLocked(it) },
+                            onDelete = { viewModel.deleteLocked(it) }
+                        )
                     }
 
                     PushedScreen.CLEANUP -> {

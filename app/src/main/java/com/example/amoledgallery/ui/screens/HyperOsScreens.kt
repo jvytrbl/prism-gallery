@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.rounded.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import com.example.amoledgallery.ui.theme.AppStyle
@@ -230,6 +232,7 @@ internal fun HyperOsMenuContent(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onOpenLockedFolder: () -> Unit = {},
     onOpenDesign: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -241,6 +244,7 @@ internal fun HyperOsMenuContent(
         HyperOsIconRow(Icons.Rounded.Favorite, Color(0xFFFF5C7A), strings.favorites, value = "$favoriteCount", onClick = onOpenFavorites)
         HyperOsIconRow(Icons.Rounded.Delete, palette.accent, strings.recentlyDeleted, value = "$trashedCount", onClick = onOpenTrash)
         HyperOsIconRow(Icons.Rounded.CleaningServices, Color(0xFF00A9A5), cleanupStrings.cleanUp, onClick = onOpenDuplicates)
+        HyperOsIconRow(Icons.Rounded.Lock, Color(0xFF5B6BF5), lockedStrings.lockedFolder, onClick = onOpenLockedFolder)
         HyperOsIconRow(Icons.Rounded.Storage, Color(0xFF8A90A6), strings.storage, value = storageValue, onClick = onOpenStorage)
         HyperOsDivider(Modifier.padding(horizontal = 28.dp, vertical = 16.dp))
         HyperOsSectionLabel("App", Modifier.padding(start = 28.dp, end = 28.dp, bottom = 6.dp))

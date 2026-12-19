@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.outlined.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import com.example.amoledgallery.ui.theme.AppStyle
@@ -92,6 +94,7 @@ internal fun GoogleMenuContent(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onOpenLockedFolder: () -> Unit = {},
     onOpenDesign: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -147,6 +150,7 @@ internal fun GoogleMenuContent(
         DrawerRow(Icons.Outlined.FavoriteBorder, strings.favorites, "$favoriteCount", onOpenFavorites)
         DrawerRow(Icons.Outlined.Delete, strings.trash, "$trashedCount", onOpenTrash)
         DrawerRow(Icons.Outlined.CleaningServices, cleanupStrings.cleanUp, null, onOpenDuplicates)
+        DrawerRow(Icons.Outlined.Lock, lockedStrings.lockedFolder, null, onOpenLockedFolder)
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("App")
         DrawerRow(Icons.Outlined.Palette, strings.appearance, null, onOpenDesign)

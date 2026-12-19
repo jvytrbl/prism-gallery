@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.rounded.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import androidx.compose.animation.animateColorAsState
@@ -342,6 +344,7 @@ internal fun ColumnScope.GlassMenuContent(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onOpenLockedFolder: () -> Unit = {},
     onOpenDesign: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -352,7 +355,11 @@ internal fun ColumnScope.GlassMenuContent(
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassTile(Icons.Rounded.Favorite, strings.favorites, "$favoriteCount", onOpenFavorites, Modifier.weight(1f).fillMaxHeight())
         GlassTile(Icons.Rounded.Delete, strings.recentlyDeleted, "$trashedCount", onOpenTrash, Modifier.weight(1f).fillMaxHeight())
+    }
+    Spacer(modifier = Modifier.height(10.dp))
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassTile(Icons.Rounded.CleaningServices, cleanupStrings.cleanUp, null, onOpenDuplicates, Modifier.weight(1f).fillMaxHeight())
+        GlassTile(Icons.Rounded.Lock, lockedStrings.lockedFolder, null, onOpenLockedFolder, Modifier.weight(1f).fillMaxHeight())
     }
 
     // Storage: used share of the device storage as an accent bar.

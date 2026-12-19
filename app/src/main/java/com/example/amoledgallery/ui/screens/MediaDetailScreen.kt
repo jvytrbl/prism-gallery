@@ -2,6 +2,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.outlined.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -722,6 +724,8 @@ fun MediaDetailScreen(
         }
     }
 
+    // "Move to Locked folder", where the app offers it (not for trashed or "Open with" files).
+    val moveToLocked = LocalMoveToLockedFolder.current?.takeIf { !trashMode && !viewOnly }
     com.example.amoledgallery.ui.design.ThemedPopupMenu(
         expanded = showMoreMenu,
         onDismissRequest = { showMoreMenu = false },
@@ -739,6 +743,7 @@ fun MediaDetailScreen(
                 if (actions.showRename) {
                     add(com.example.amoledgallery.ui.design.MenuEntry(strings.rename) { showRenameDialog = true })
                 }
+                moveToLocked?.let { move -> add(com.example.amoledgallery.ui.design.MenuEntry(lockedStrings.moveIn) { move(listOf(currentItem)) }) }
             }
         } else if (isHyperOs) {
             // HyperOS: the "More" menu above the toolbar.
@@ -747,6 +752,7 @@ fun MediaDetailScreen(
                 // Photos become the wallpaper; videos and GIFs become a live wallpaper (see the sheet).
                 add(com.example.amoledgallery.ui.design.MenuEntry(strings.setAsWallpaper) { wallpaperItem = currentItem })
                 add(com.example.amoledgallery.ui.design.MenuEntry(strings.details) { hyperInfoOpen = true })
+                moveToLocked?.let { move -> add(com.example.amoledgallery.ui.design.MenuEntry(lockedStrings.moveIn) { move(listOf(currentItem)) }) }
             }
         } else {
             buildList {
@@ -755,6 +761,9 @@ fun MediaDetailScreen(
                 }
                 add(com.example.amoledgallery.ui.design.MenuEntry(strings.edit, icon = Icons.Outlined.Edit) { editingItem = currentItem })
                 add(com.example.amoledgallery.ui.design.MenuEntry(strings.setAsWallpaper, icon = Icons.Outlined.Wallpaper) { wallpaperItem = currentItem })
+                moveToLocked?.let { move ->
+                    add(com.example.amoledgallery.ui.design.MenuEntry(lockedStrings.moveIn, icon = Icons.Outlined.Lock) { move(listOf(currentItem)) })
+                }
             }
         }
     )

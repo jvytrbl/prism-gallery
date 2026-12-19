@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.rounded.Lock
+import com.example.amoledgallery.ui.i18n.lockedStrings
 import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import com.example.amoledgallery.ui.theme.AppStyle
@@ -213,6 +215,7 @@ internal fun OneUiMenuContent(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onOpenLockedFolder: () -> Unit = {},
     onOpenDesign: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -225,6 +228,8 @@ internal fun OneUiMenuContent(
             IconRow(Icons.Rounded.Delete, Color(0xFFF4731F), strings.trash, strings.items(trashedCount), onOpenTrash)
             Divider(start = 78.dp)
             IconRow(Icons.Rounded.CleaningServices, Color(0xFF00A9A5), cleanupStrings.cleanUp, cleanupStrings.cleanUpSubtitle, onOpenDuplicates)
+            Divider(start = 78.dp)
+            IconRow(Icons.Rounded.Lock, Color(0xFF5B6BF5), lockedStrings.lockedFolder, lockedStrings.subtitle, onOpenLockedFolder)
         }
         Card {
             IconRow(Icons.Rounded.Palette, Color(0xFF7B61F0), strings.appearance, ThemeState.designLanguage.displayName, onOpenDesign)
