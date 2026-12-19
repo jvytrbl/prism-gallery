@@ -37,7 +37,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.roundToInt
 import androidx.media3.common.MediaItem as ExoMediaItem
 
@@ -62,14 +65,33 @@ data class NormalizedRect(val left: Float, val top: Float, val right: Float, val
 
 /**
  * An edit: mirror first ([flipHorizontal]/[flipVertical] on the source frame), then rotate clockwise by
- * [rotation] degrees, then crop to [crop] (expressed in the resulting frame).
+ * [rotation] degrees, then straighten by [straighten] degrees (clockwise, -45..45, zoomed in so no empty corner
+ * shows and the frame keeps its size), then crop to [crop] (expressed in the resulting frame).
  */
 data class EditSpec(
     val rotation: Int,
     val flipHorizontal: Boolean,
     val flipVertical: Boolean,
-    val crop: NormalizedRect
+    val crop: NormalizedRect,
+    val straighten: Float = 0f
 )
+
+/** Straightening: how much a frame is zoomed in when tilted, so the tilted picture still covers all of it. */
+object Straighten {
+    const val MAX_DEGREES = 45f
+
+    /**
+     * The smallest zoom at which a [width]×[height] picture turned by [degrees] still covers a [width]×[height]
+     * frame: the frame, turned the other way, has to fit inside the zoomed picture in both directions.
+     */
+    fun coverScale(width: Float, height: Float, degrees: Float): Float {
+        if (width <= 0f || height <= 0f || degrees == 0f) return 1f
+        val radians = Math.toRadians(abs(degrees).toDouble())
+        val c = cos(radians).toFloat()
+        val s = sin(radians).toFloat()
+        return max(c + height / width * s, c + width / height * s)
+    }
+}
 
 /** Loading previews and exporting edited copies of images and videos. */
 object MediaEditor {
@@ -81,6 +103,21 @@ object MediaEditor {
         runCatching {
             if (item.isVideo) loadVideoFrame(context, item.uri, maxSize) else decodeImage(context, item.uri, maxSize)
         }.getOrNull()
+    }
+
+    /** Turns [source] by [degrees] clockwise about its centre, zoomed to cover the same frame (see [Straighten]). */
+    fun straighten(source: Bitmap, degrees: Float): Bitmap {
+        if (degrees == 0f) return source
+        val w = source.width.toFloat()
+        val h = source.height.toFloat()
+        val scale = Straighten.coverScale(w, h, degrees)
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val matrix = Matrix().apply {
+            postRotate(degrees, w / 2f, h / 2f)
+            postScale(scale, scale, w / 2f, h / 2f)
+        }
+        android.graphics.Canvas(result).drawBitmap(source, matrix, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        return result
     }
 
     /** Applies mirroring and then a clockwise rotation (the preview and export share this order). */
@@ -137,7 +174,7 @@ object MediaEditor {
      */
     suspend fun saveImage(context: Context, item: MediaItem, spec: EditSpec, color: ColorEdit = ColorEdit.None): Uri = withContext(Dispatchers.IO) {
         val decoded = decodeImage(context, item.uri, MAX_EXPORT_SIDE)
-        val transformed = transform(decoded, spec.rotation, spec.flipHorizontal, spec.flipVertical)
+        val transformed = straighten(transform(decoded, spec.rotation, spec.flipHorizontal, spec.flipVertical), spec.straighten)
         val crop = spec.crop
         val x = (crop.left * transformed.width).roundToInt().coerceIn(0, transformed.width - 1)
         val y = (crop.top * transformed.height).roundToInt().coerceIn(0, transformed.height - 1)
@@ -208,6 +245,7 @@ object MediaEditor {
                             .setRotationDegrees(((360 - spec.rotation % 360) % 360).toFloat())
                             .build()
                     }
+                    if (spec.straighten != 0f) effects += straightenEffect(context, item, spec)
                     if (!spec.crop.isFull) {
                         val c = spec.crop
                         // Normalized device coordinates: x and y in -1..1, y pointing up.
@@ -292,6 +330,35 @@ object MediaEditor {
             output.delete()
         }
     }
+
+    /**
+     * The tilt of [EditSpec.straighten] as a GPU effect that keeps the frame size. It works in normalized device
+     * coordinates (-1..1 on both axes, y up), so x is stretched to square units by the frame's aspect ratio before
+     * turning and squeezed back after; turning by a negative angle there is clockwise on screen.
+     */
+    private fun straightenEffect(context: Context, item: MediaItem, spec: EditSpec): Effect {
+        val (w, h) = displayedSize(context, item.uri)
+        val turned = spec.rotation % 180 != 0
+        val aspect = if (w > 0 && h > 0) (if (turned) h.toFloat() / w else w.toFloat() / h) else 1f
+        val scale = Straighten.coverScale(aspect, 1f, spec.straighten)
+        val matrix = Matrix().apply {
+            postScale(aspect, 1f)
+            postRotate(-spec.straighten)
+            postScale(scale / aspect, scale)
+        }
+        return androidx.media3.effect.MatrixTransformation { matrix }
+    }
+
+    /** Width and height of a video as it is shown (container rotation applied). */
+    private fun displayedSize(context: Context, uri: Uri): Pair<Int, Int> = runCatching {
+        MediaMetadataRetriever().use { r ->
+            r.setDataSource(context, uri)
+            val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rotation = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rotation % 180 != 0) h to w else w to h
+        }
+    }.getOrDefault(0 to 0)
 
     /**
      * The storage volume the original lives on, so the copy lands next to it. Gallery uris use the

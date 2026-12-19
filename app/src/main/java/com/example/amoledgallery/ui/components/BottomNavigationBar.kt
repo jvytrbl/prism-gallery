@@ -1,4 +1,6 @@
 package com.example.amoledgallery.ui.components
+import androidx.compose.material.icons.outlined.Dashboard
+import com.example.amoledgallery.ui.i18n.editorExtraStrings
 import com.example.amoledgallery.ui.i18n.strings
 
 import androidx.compose.animation.animateColorAsState
@@ -650,11 +652,16 @@ fun SelectionActionBar(
     onShare: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Opens the collage maker; null hides the action. Only enabled for 2-6 photos ([collageEnabled]). */
+    onCollage: (() -> Unit)? = null,
+    collageEnabled: Boolean = false
 ) {
     val theme = LocalAppTheme.current
     val palette = theme.palette
     val enabled = selectedCount > 0
+    // A fourth action makes the capsules' labelled actions a little narrower.
+    val fourth = onCollage != null
 
     when (theme.language) {
         // One UI 8: a compact floating frosted capsule with labelled actions.
@@ -671,9 +678,11 @@ fun SelectionActionBar(
                     .glass(RoundedCornerShape(percent = 50))
                     .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
-                LabeledAction(Icons.Outlined.Share, strings.send, enabled, palette.onBackground, Modifier.width(92.dp), onShare)
-                LabeledAction(Icons.AutoMirrored.Rounded.DriveFileMove, strings.move, enabled, palette.onBackground, Modifier.width(92.dp), onMove)
-                LabeledAction(Icons.Outlined.Delete, strings.delete, enabled, palette.onBackground, Modifier.width(92.dp), onDelete)
+                val w = if (fourth) 78.dp else 92.dp
+                LabeledAction(Icons.Outlined.Share, strings.send, enabled, palette.onBackground, Modifier.width(w), onShare)
+                if (onCollage != null) LabeledAction(Icons.Outlined.Dashboard, editorExtraStrings.collage, collageEnabled, palette.onBackground, Modifier.width(w), onCollage)
+                LabeledAction(Icons.AutoMirrored.Rounded.DriveFileMove, strings.move, enabled, palette.onBackground, Modifier.width(w), onMove)
+                LabeledAction(Icons.Outlined.Delete, strings.delete, enabled, palette.onBackground, Modifier.width(w), onDelete)
             }
         }
 
@@ -691,9 +700,11 @@ fun SelectionActionBar(
                     .geminiGlass(RoundedCornerShape(percent = 50), tintAlpha = 0.62f)
                     .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
-                LabeledAction(Icons.Outlined.Share, strings.share, enabled, palette.onBackground, Modifier.width(88.dp), onShare)
-                LabeledAction(Icons.AutoMirrored.Rounded.DriveFileMove, strings.move, enabled, palette.onBackground, Modifier.width(88.dp), onMove)
-                LabeledAction(Icons.Outlined.Delete, strings.delete, enabled, palette.onBackground, Modifier.width(88.dp), onDelete)
+                val w = if (fourth) 76.dp else 88.dp
+                LabeledAction(Icons.Outlined.Share, strings.share, enabled, palette.onBackground, Modifier.width(w), onShare)
+                if (onCollage != null) LabeledAction(Icons.Outlined.Dashboard, editorExtraStrings.collage, collageEnabled, palette.onBackground, Modifier.width(w), onCollage)
+                LabeledAction(Icons.AutoMirrored.Rounded.DriveFileMove, strings.move, enabled, palette.onBackground, Modifier.width(w), onMove)
+                LabeledAction(Icons.Outlined.Delete, strings.delete, enabled, palette.onBackground, Modifier.width(w), onDelete)
             }
         }
 
@@ -707,6 +718,10 @@ fun SelectionActionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             GlassCircleAction(Icons.Outlined.IosShare, strings.share, enabled, palette.onBackground, onShare)
+            if (onCollage != null) {
+                Spacer(modifier = Modifier.width(10.dp))
+                GlassCircleAction(Icons.Outlined.Dashboard, editorExtraStrings.collage, collageEnabled, palette.onBackground, onCollage)
+            }
             Spacer(modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
@@ -747,6 +762,7 @@ fun SelectionActionBar(
             ) {
                 val tint = palette.onBackground.copy(alpha = 0.85f)
                 LabeledAction(Icons.AutoMirrored.Outlined.OpenInNew, strings.send, enabled, tint, Modifier.weight(1f), onShare)
+                if (onCollage != null) LabeledAction(Icons.Outlined.Dashboard, editorExtraStrings.collage, collageEnabled, tint, Modifier.weight(1f), onCollage)
                 LabeledAction(Icons.Outlined.AddBox, strings.move, enabled, tint, Modifier.weight(1f), onMove)
                 LabeledAction(Icons.Outlined.Delete, strings.delete, enabled, tint, Modifier.weight(1f), onDelete)
             }
