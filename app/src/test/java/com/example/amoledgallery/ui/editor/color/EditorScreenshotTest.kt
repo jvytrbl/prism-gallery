@@ -60,6 +60,11 @@ class EditorScreenshotTest {
         Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    /** Eight frames of a "video" for the trim strip: the photo, shifted along. */
+    private val filmstrip: List<Bitmap> by lazy {
+        List(8) { f -> Bitmap.createBitmap(photo, f * 20, 0, 200, 150) }
+    }
+
     /** LanguageState.apply() persists to SharedPreferences, which layoutlib can't; set the state directly. */
     @Suppress("UNCHECKED_CAST")
     private fun setLanguage(language: AppLanguage) {
@@ -95,7 +100,16 @@ class EditorScreenshotTest {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Image(photo.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                         }
-                        EditorBottomArea(state, item, photo, photo, enabled = true) {
+                        // The Trim tab only exists for videos that offer it; the other shots keep the four tabs.
+                        val trimTools: (@androidx.compose.runtime.Composable () -> Unit)? = if (tab == EditorTab.TRIM) {
+                            {
+                                com.example.amoledgallery.ui.editor.video.TrimPanel(
+                                    trim = com.example.amoledgallery.ui.editor.video.VideoTrim(3_200, 15_900, 24_000, mute = true),
+                                    filmstrip = filmstrip, enabled = true, onTrimChange = {}, onScrub = {}, onSaveGif = {}
+                                )
+                            }
+                        } else null
+                        EditorBottomArea(state, item, photo, photo, enabled = true, trimTools = trimTools) {
                             EditorToolbar(enabled = true, onRotate = {}, onMirrorHorizontally = {}, onMirrorVertically = {}, onReset = {})
                         }
                     }
@@ -112,6 +126,11 @@ class EditorScreenshotTest {
 
     @Test fun glassFilters() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.FILTERS, glass = true)
     @Test fun glassAdjust() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.ADJUST, glass = true)
+
+    @Test fun glassTrim() = shoot(DesignLanguage.IOS_LIQUID_GLASS, EditorTab.TRIM, glass = true)
+    @Test fun oneUiTrim() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.TRIM)
+    @Test fun googleTrim() = shoot(DesignLanguage.GOOGLE_EXPRESSIVE, EditorTab.TRIM)
+    @Test fun hyperOsTrimGerman() = shoot(DesignLanguage.XIAOMI_HYPEROS, EditorTab.TRIM, german = true)
 
     @Test fun oneUiCrop() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.CROP)
     @Test fun oneUiAdjust() = shoot(DesignLanguage.SAMSUNG_ONEUI, EditorTab.ADJUST)

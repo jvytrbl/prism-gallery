@@ -75,7 +75,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
-enum class EditorTab { CROP, FILTERS, ADJUST, ENHANCE }
+enum class EditorTab { CROP, TRIM, FILTERS, ADJUST, ENHANCE }
 
 /** Everything the Filters, Adjust and Enhance tabs edit, plus the tab and compare state. */
 @Stable
@@ -184,7 +184,7 @@ private data class PreviewRequest(
 fun Modifier.holdToCompare(state: ColorEditState): Modifier = pointerInput(state) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (state.tab == EditorTab.CROP) return@awaitEachGesture
+        if (state.tab == EditorTab.CROP || state.tab == EditorTab.TRIM) return@awaitEachGesture
         down.consume()
         state.comparing = true
         try {
@@ -229,6 +229,8 @@ fun EditorBottomArea(
     previewSource: Bitmap?,
     picture: Bitmap?,
     enabled: Boolean,
+    /** The Trim tab's content; videos only, so null leaves the tab out. */
+    trimTools: (@Composable () -> Unit)? = null,
     cropTools: @Composable () -> Unit
 ) {
     EditorDarkPalette {
@@ -236,11 +238,12 @@ fun EditorBottomArea(
         val animate = editorAnimations()
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedSegmentedControl(
-                options = EditorTab.values().toList(),
+                options = EditorTab.values().filter { it != EditorTab.TRIM || trimTools != null },
                 selected = state.tab,
                 label = {
                     when (it) {
                         EditorTab.CROP -> colorStrings.tabCrop
+                        EditorTab.TRIM -> com.example.amoledgallery.ui.i18n.videoEditStrings.tabTrim
                         EditorTab.FILTERS -> colorStrings.tabFilters
                         EditorTab.ADJUST -> colorStrings.tabAdjust
                         EditorTab.ENHANCE -> colorStrings.tabEnhance
@@ -263,6 +266,7 @@ fun EditorBottomArea(
             ) { tab ->
                 when (tab) {
                     EditorTab.CROP -> cropTools()
+                    EditorTab.TRIM -> trimTools?.invoke()
                     EditorTab.FILTERS -> FiltersPanel(state, picture, enabled)
                     EditorTab.ADJUST -> AdjustPanel(state, enabled)
                     EditorTab.ENHANCE -> EnhancePanel(state, item, previewSource, enabled)
