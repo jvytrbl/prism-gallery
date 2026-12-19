@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.screens
+import androidx.compose.material.icons.rounded.Lock
 import com.example.amoledgallery.ui.i18n.strings
 
 import androidx.activity.compose.BackHandler
@@ -192,6 +193,8 @@ fun AlbumsScreen(
     isSdCardAvailable: Boolean,
     onAlbumClick: (AlbumItem) -> Unit,
     onOpenTrash: () -> Unit = {},
+    /** Moves all photos and videos of an album into the locked folder; null leaves the menu entry out. */
+    onMoveAlbumToLocked: ((AlbumItem) -> Unit)? = null,
     onCreateAlbum: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     currentAlbum: AlbumItem? = null,
@@ -1457,6 +1460,9 @@ fun AlbumsScreen(
                         add(MenuEntry(migrateLabel, icon = migrateIcon) { albumToMigrate = album })
                     }
                     add(MenuEntry(strings.hide, icon = Icons.Rounded.VisibilityOff) { albumToHide = album })
+                    onMoveAlbumToLocked?.let { move ->
+                        add(MenuEntry(com.example.amoledgallery.ui.i18n.lockedStrings.moveAlbumIn, icon = Icons.Rounded.Lock) { move(album) })
+                    }
                     add(MenuEntry(strings.delete, icon = Icons.Rounded.Delete, destructive = true) { albumToDelete = album })
                 }
             )
@@ -1513,6 +1519,12 @@ fun AlbumsScreen(
                                 contextMenuAlbum = null
                                 albumToHide = album
                             }))
+                            onMoveAlbumToLocked?.let { move ->
+                                add(ListRow(com.example.amoledgallery.ui.i18n.lockedStrings.moveAlbumIn, icon = Icons.Rounded.Lock, iconColor = Color(0xFF5B6BF5), showChevron = false, onClick = {
+                                    contextMenuAlbum = null
+                                    move(album)
+                                }))
+                            }
                             add(ListRow(strings.deleteAlbum, icon = Icons.Rounded.Delete, iconColor = palette.destructive, titleColor = palette.destructive, showChevron = false, onClick = {
                                 contextMenuAlbum = null
                                 albumToDelete = album

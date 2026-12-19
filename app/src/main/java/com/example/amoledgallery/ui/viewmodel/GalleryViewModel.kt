@@ -861,6 +861,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Every photo and video directly in [album], for moving the whole album into the locked folder. */
+    suspend fun mediaOfAlbum(album: com.example.amoledgallery.model.AlbumItem): List<MediaItem> =
+        withContext(Dispatchers.IO) { repository.getAllMedia(album.bucketId) }
+
     suspend fun lockedThumbnail(entry: com.example.amoledgallery.data.vault.LockedEntry) = lockedFolder.thumbnail(entry)
 
     suspend fun openLocked(entry: com.example.amoledgallery.data.vault.LockedEntry): java.io.File? =
