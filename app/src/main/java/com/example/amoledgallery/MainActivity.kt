@@ -1,4 +1,5 @@
 package com.example.amoledgallery
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.amoledgallery.ui.i18n.strings
 
 import android.Manifest
@@ -268,6 +269,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
     // Photos picked for the collage maker while it is open.
     var collageItems by remember { mutableStateOf<List<com.example.amoledgallery.model.MediaItem>?>(null) }
     val moveToLocked = com.example.amoledgallery.ui.screens.LocalMoveToLockedFolder.current
+    val lockedScope = rememberCoroutineScope()
     val isCleanupOpen by viewModel.isCleanupOpen.collectAsStateWithLifecycle()
     val isLockedFolderOpen by viewModel.isLockedFolderOpen.collectAsStateWithLifecycle()
     val lockedFolderUnlocked by viewModel.lockedFolderUnlocked.collectAsStateWithLifecycle()
@@ -501,6 +503,18 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
 
                                 GalleryTab.ALBEN -> {
                                     AlbumsScreen(
+                                        onMoveAlbumToLocked = moveToLocked?.let { move ->
+                                            { album ->
+                                                lockedScope.launch {
+                                                    val media = viewModel.mediaOfAlbum(album)
+                                                    if (media.isEmpty()) {
+                                                        android.widget.Toast.makeText(context, com.example.amoledgallery.ui.i18n.lockedStrings.emptyAlbum, android.widget.Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        move(media)
+                                                    }
+                                                }
+                                            }
+                                        },
                                         albums = if (breadcrumbStack.isNotEmpty()) currentSubAlbums else rootAlbums,
                                         rootAlbums = rootAlbums,
                                         loadedAlbumKey = loadedAlbumKey,
@@ -814,7 +828,9 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                             loadThumbnail = { viewModel.lockedThumbnail(it) },
                             openFile = { viewModel.openLocked(it) },
                             onMoveBack = { viewModel.restoreLocked(it) },
-                            onDelete = { viewModel.deleteLocked(it) }
+                            onDelete = { viewModel.deleteLocked(it) },
+                            pickable = (uiState as? GalleryUiState.Success)?.items ?: emptyList(),
+                            onAdd = { picked -> moveToLocked?.invoke(picked) }
                         )
                     }
 

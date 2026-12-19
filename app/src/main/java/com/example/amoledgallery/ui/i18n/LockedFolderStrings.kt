@@ -29,6 +29,11 @@ interface LockedFolderStrings {
     val opening: String
     fun failed(reason: String?): String
     fun items(count: Int): String
+    val moveAlbumIn: String
+    val add: String
+    val pickTitle: String
+    fun moveCount(count: Int): String
+    val emptyAlbum: String
 }
 
 val lockedStrings: LockedFolderStrings
@@ -48,7 +53,7 @@ object EnglishLockedFolderStrings : LockedFolderStrings {
         "Screenshots are blocked while it's open."
     override val understood = "I understand"
     override val emptyTitle = "Nothing locked yet"
-    override val emptyMessage = "Use “Move to Locked folder” in a photo's menu, or pick Locked folder when moving a selection."
+    override val emptyMessage = "Tap Add to pick photos and videos, or use “Move to Locked folder” in a photo's or album's menu."
     override val moveIn = "Move to Locked folder"
     override val moving = "Moving to Locked folder …"
     override fun moved(count: Int) = if (count == 1) "Moved 1 item to the Locked folder" else "Moved $count items to the Locked folder"
@@ -61,6 +66,11 @@ object EnglishLockedFolderStrings : LockedFolderStrings {
     override val opening = "Opening …"
     override fun failed(reason: String?) = "Locked folder: something went wrong" + (reason?.let { " ($it)" } ?: "")
     override fun items(count: Int) = if (count == 1) "1 item" else "$count items"
+    override val moveAlbumIn = "Move album to Locked folder"
+    override val add = "Add"
+    override val pickTitle = "Add to Locked folder"
+    override fun moveCount(count: Int) = if (count == 1) "Move 1 item" else "Move $count items"
+    override val emptyAlbum = "This album has no photos or videos"
 }
 
 object GermanLockedFolderStrings : LockedFolderStrings {
@@ -77,7 +87,7 @@ object GermanLockedFolderStrings : LockedFolderStrings {
         "Screenshots sind gesperrt, solange er offen ist."
     override val understood = "Verstanden"
     override val emptyTitle = "Noch nichts gesperrt"
-    override val emptyMessage = "Nutze „In gesperrten Ordner“ im Menü eines Fotos oder wähle beim Verschieben einer Auswahl den gesperrten Ordner."
+    override val emptyMessage = "Tippe auf Hinzufügen, um Fotos und Videos zu wählen, oder nutze „In gesperrten Ordner“ im Menü eines Fotos oder Albums."
     override val moveIn = "In gesperrten Ordner"
     override val moving = "Wird in den gesperrten Ordner verschoben …"
     override fun moved(count: Int) = if (count == 1) "1 Element in den gesperrten Ordner verschoben" else "$count Elemente in den gesperrten Ordner verschoben"
@@ -90,4 +100,9 @@ object GermanLockedFolderStrings : LockedFolderStrings {
     override val opening = "Wird geöffnet …"
     override fun failed(reason: String?) = "Gesperrter Ordner: etwas ist schiefgegangen" + (reason?.let { " ($it)" } ?: "")
     override fun items(count: Int) = if (count == 1) "1 Element" else "$count Elemente"
+    override val moveAlbumIn = "Album in gesperrten Ordner"
+    override val add = "Hinzufügen"
+    override val pickTitle = "Zum gesperrten Ordner hinzufügen"
+    override fun moveCount(count: Int) = if (count == 1) "1 Element verschieben" else "$count Elemente verschieben"
+    override val emptyAlbum = "Dieses Album enthält keine Fotos oder Videos"
 }

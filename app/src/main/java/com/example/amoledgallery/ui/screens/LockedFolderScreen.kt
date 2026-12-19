@@ -151,6 +151,10 @@ fun LockedFolderScreen(
     modifier: Modifier = Modifier,
     /** Screenshot tests only: no system prompt, no stored settings, no window flags. */
     preview: Boolean = false,
+    /** What "Add" offers to pick from (the gallery's photos and videos), and what to do with the picked ones. */
+    pickable: List<com.example.amoledgallery.model.MediaItem> = emptyList(),
+    onAdd: (List<com.example.amoledgallery.model.MediaItem>) -> Unit = {},
+    initiallyPicking: Boolean = false,
 ) {
     val context = LocalContext.current
     val palette = LocalAppTheme.current.palette
@@ -175,6 +179,8 @@ fun LockedFolderScreen(
 
     var viewing by remember { mutableStateOf<LockedEntry?>(null) }
     BackHandler(enabled = viewing != null) { viewing = null }
+    var picking by remember { mutableStateOf(initiallyPicking) }
+    BackHandler(enabled = picking) { picking = false }
     // An entry that was moved back or deleted closes its viewer.
     LaunchedEffect(entries) { if (viewing != null && entries.none { it.id == viewing?.id }) viewing = null }
 
@@ -191,7 +197,21 @@ fun LockedFolderScreen(
             onBack = onBack,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            if (unlocked) TopBarTextAction(lockedStrings.lock, palette.accent) { onLock() }
+            if (unlocked) {
+                TopBarTextAction(lockedStrings.add, palette.accent) { picking = true }
+                TopBarTextAction(lockedStrings.lock, palette.accent) { onLock() }
+            }
+        }
+
+        if (picking && unlocked) {
+            LockedPicker(
+                items = pickable,
+                onCancel = { picking = false },
+                onMove = { picked ->
+                    picking = false
+                    onAdd(picked)
+                },
+            )
         }
 
         viewing?.let { entry ->
@@ -429,6 +449,57 @@ fun LockedMoveHost(request: LockedMoveRequest, progress: Float?, onMove: (List<c
     if (progress != null) {
         ThemedDialog(onDismissRequest = {}, title = lockedStrings.moving, dismissible = false) {
             com.example.amoledgallery.ui.design.ThemedProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * "Add": the gallery's photos and videos in a grid to tick, then "Move N items". The moved files are encrypted into
+ * the folder and Android asks to delete the originals, as with every other way in.
+ */
+@Composable
+private fun LockedPicker(
+    items: List<com.example.amoledgallery.model.MediaItem>,
+    onCancel: () -> Unit,
+    onMove: (List<com.example.amoledgallery.model.MediaItem>) -> Unit,
+) {
+    val theme = LocalAppTheme.current
+    val palette = theme.palette
+    var picked by remember { mutableStateOf(emptySet<Long>()) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier = Modifier.fillMaxSize().background(palette.background).blockTouchesBelow()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = theme.shapes.gridHorizontalPadding, end = theme.shapes.gridHorizontalPadding,
+                top = statusBarTop + 84.dp, bottom = navigationBottom + if (picked.isEmpty()) 24.dp else 104.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing),
+            verticalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing),
+        ) {
+            items(items, key = { it.id }, contentType = { "media_tile" }) { item ->
+                com.example.amoledgallery.ui.components.MediaGridItem(
+                    item = item,
+                    onClick = { picked = if (item.id in picked) picked - item.id else picked + item.id },
+                    isSelectionMode = true,
+                    isSelected = item.id in picked,
+                    modifier = Modifier.aspectRatio(1f),
+                )
+            }
+        }
+        ThemedTopBar(
+            title = if (picked.isEmpty()) lockedStrings.pickTitle else strings.itemsSelected(picked.size),
+            onBack = onCancel,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        if (picked.isNotEmpty()) {
+            ThemedButton(
+                text = lockedStrings.moveCount(picked.size),
+                onClick = { onMove(items.filter { it.id in picked }) },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
+            )
         }
     }
 }
