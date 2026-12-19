@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.screens
+import com.example.amoledgallery.ui.i18n.cleanupStrings
 import com.example.amoledgallery.ui.theme.AppStyle
 import com.example.amoledgallery.ui.theme.applyStyle
 import com.example.amoledgallery.ui.theme.description
@@ -27,7 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -308,7 +309,7 @@ fun MenuScreen(
                                 rows = listOf(
                                     ListRow(strings.favorites, icon = Icons.Rounded.Favorite, value = "$favoriteCount", onClick = onOpenFavorites),
                                     ListRow(strings.recentlyDeleted, icon = Icons.Rounded.Delete, value = "$trashedCount", onClick = onOpenTrash),
-                                    ListRow(strings.duplicates, icon = Icons.Rounded.ContentCopy, onClick = onOpenDuplicates)
+                                    ListRow(cleanupStrings.cleanUp, icon = Icons.Rounded.CleaningServices, onClick = onOpenDuplicates)
                                 )
                             )
                             ThemedListSection(

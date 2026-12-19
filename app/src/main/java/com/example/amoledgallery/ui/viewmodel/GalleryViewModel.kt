@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import android.content.Context
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import com.example.amoledgallery.data.cleanup.CleanupCategory
+import com.example.amoledgallery.data.cleanup.CleanupSection
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -110,22 +112,22 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val _isTrashOpen = MutableStateFlow(false)
     val isTrashOpen: StateFlow<Boolean> = _isTrashOpen.asStateFlow()
 
-    // ---- Duplicates: files that are byte for byte the same -----------------------------------------
-    private val duplicateFinder = com.example.amoledgallery.data.DuplicateFinder(application)
-    private val _isDuplicatesOpen = MutableStateFlow(false)
-    val isDuplicatesOpen: StateFlow<Boolean> = _isDuplicatesOpen.asStateFlow()
-    private val _duplicateGroups = MutableStateFlow<List<com.example.amoledgallery.data.DuplicateGroup>>(emptyList())
-    val duplicateGroups: StateFlow<List<com.example.amoledgallery.data.DuplicateGroup>> = _duplicateGroups.asStateFlow()
+    // ---- Clean up: exact copies, similar and blurry shots, old screenshots, big videos ----------------
+    private val cleanupScanner = com.example.amoledgallery.data.cleanup.CleanupScanner(application)
+    private val _isCleanupOpen = MutableStateFlow(false)
+    val isCleanupOpen: StateFlow<Boolean> = _isCleanupOpen.asStateFlow()
+    private val _cleanupSections = MutableStateFlow<List<CleanupSection>>(emptyList())
+    val cleanupSections: StateFlow<List<CleanupSection>> = _cleanupSections.asStateFlow()
     /** How far the scan has got; null when none is running. */
-    private val _duplicateProgress = MutableStateFlow<com.example.amoledgallery.data.DuplicateProgress?>(null)
-    val duplicateProgress: StateFlow<com.example.amoledgallery.data.DuplicateProgress?> = _duplicateProgress.asStateFlow()
+    private val _cleanupProgress = MutableStateFlow<com.example.amoledgallery.data.cleanup.CleanupProgress?>(null)
+    val cleanupProgress: StateFlow<com.example.amoledgallery.data.cleanup.CleanupProgress?> = _cleanupProgress.asStateFlow()
     /** True once a scan has finished, so "nothing found" can be told apart from "not looked yet". */
-    private val _duplicatesScanned = MutableStateFlow(false)
-    val duplicatesScanned: StateFlow<Boolean> = _duplicatesScanned.asStateFlow()
-    /** The copies ticked for deletion, by media id. */
-    private val _duplicateSelection = MutableStateFlow<Set<Long>>(emptySet())
-    val duplicateSelection: StateFlow<Set<Long>> = _duplicateSelection.asStateFlow()
-    private var duplicateJob: Job? = null
+    private val _cleanupScanned = MutableStateFlow(false)
+    val cleanupScanned: StateFlow<Boolean> = _cleanupScanned.asStateFlow()
+    /** What is ticked for the trash in each section, by media id. */
+    private val _cleanupSelection = MutableStateFlow<Map<CleanupCategory, Set<Long>>>(emptyMap())
+    val cleanupSelection: StateFlow<Map<CleanupCategory, Set<Long>>> = _cleanupSelection.asStateFlow()
+    private var cleanupJob: Job? = null
 
     // Raw unfiltered media items
     private val _rawMedia = MutableStateFlow<List<MediaItem>>(emptyList())
@@ -722,104 +724,94 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _isTrashOpen.value = false
     }
 
-    // ---- Duplicates --------------------------------------------------------------------------------
+    // ---- Clean up ----------------------------------------------------------------------------------
 
-    fun openDuplicates() {
+    fun openCleanup() {
         clearSelection()
-        _isDuplicatesOpen.value = true
-        if (_duplicateGroups.value.isEmpty() && !_duplicatesScanned.value) scanDuplicates()
+        _isCleanupOpen.value = true
+        if (_cleanupSections.value.isEmpty() && !_cleanupScanned.value) scanCleanup()
     }
 
-    fun closeDuplicates() {
-        _isDuplicatesOpen.value = false
-        cancelDuplicateScan()
+    fun closeCleanup() {
+        _isCleanupOpen.value = false
+        cancelCleanupScan()
     }
 
     /**
-     * Looks through every photo and video for files that are byte for byte the same.
+     * Looks through every photo and video for what could go.
      *
      * Hidden albums are searched too: a copy there is still a copy, and leaving them out would report
      * space as free that is not.
      */
-    fun scanDuplicates() {
-        duplicateJob?.cancel()
-        _duplicateSelection.value = emptySet()
-        _duplicateGroups.value = emptyList()
-        _duplicatesScanned.value = false
-        duplicateJob = viewModelScope.launch {
+    fun scanCleanup() {
+        cleanupJob?.cancel()
+        _cleanupSelection.value = emptyMap()
+        _cleanupSections.value = emptyList()
+        _cleanupScanned.value = false
+        cleanupJob = viewModelScope.launch {
             try {
                 val media = withContext(Dispatchers.IO) { repository.getAllMedia(includeHidden = true) }
-                _duplicateProgress.value = com.example.amoledgallery.data.DuplicateProgress(0, media.size)
-                val found = duplicateFinder.find(media) { progress -> _duplicateProgress.value = progress }
-                _duplicateGroups.value = found
-                // Everything but the newest copy of each set is ticked, which is what is wanted nearly
-                // always; the ticks can be changed before anything is deleted.
-                _duplicateSelection.value = found.flatMap { group -> group.items.drop(1).map { it.id } }.toSet()
-                _duplicatesScanned.value = true
+                val found = cleanupScanner.scan(media) { progress -> _cleanupProgress.value = progress }
+                _cleanupSections.value = found
+                // The extra copies and the weaker shots of each burst are ticked; the rest is up to the user.
+                _cleanupSelection.value = found.associate { it.category to it.suggestedSelection() }
+                _cleanupScanned.value = true
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 // Leaving the screen stops the scan; nothing is reported, and it starts afresh next time.
                 throw cancelled
             } catch (e: Exception) {
-                _duplicatesScanned.value = true
+                _cleanupScanned.value = true
             } finally {
-                _duplicateProgress.value = null
+                _cleanupProgress.value = null
             }
         }
     }
 
-    fun cancelDuplicateScan() {
-        duplicateJob?.cancel()
-        duplicateJob = null
-        _duplicateProgress.value = null
+    fun cancelCleanupScan() {
+        cleanupJob?.cancel()
+        cleanupJob = null
+        _cleanupProgress.value = null
     }
 
-    fun toggleDuplicateSelection(id: Long) {
-        val current = _duplicateSelection.value
-        _duplicateSelection.value = if (id in current) current - id else current + id
+    fun toggleCleanupItem(category: CleanupCategory, id: Long) {
+        val current = _cleanupSelection.value[category].orEmpty()
+        _cleanupSelection.value = _cleanupSelection.value + (category to if (id in current) current - id else current + id)
     }
 
-    /** How much deleting the ticked copies would free. */
-    fun duplicateSelectionBytes(): Long {
-        val selected = _duplicateSelection.value
-        return _duplicateGroups.value
-            .flatMap { it.items }
-            .filter { it.id in selected }
-            .sumOf { it.size }
+    fun setCleanupSelection(category: CleanupCategory, ids: Set<Long>) {
+        _cleanupSelection.value = _cleanupSelection.value + (category to ids)
     }
 
-    /** Moves the ticked copies to the trash; the originals they duplicate stay where they are. */
-    fun trashDuplicateSelection() {
+    /** Moves what is ticked in [category] to the trash, where it can still be restored. */
+    fun trashCleanupSelection(category: CleanupCategory) {
         viewModelScope.launch {
-            val selected = _duplicateSelection.value
-            if (selected.isEmpty()) return@launch
-            val items = _duplicateGroups.value.flatMap { it.items }.filter { it.id in selected }
+            val selected = _cleanupSelection.value[category].orEmpty()
+            val section = _cleanupSections.value.firstOrNull { it.category == category } ?: return@launch
+            val items = section.allItems.filter { it.id in selected }.distinctBy { it.id }
             if (items.isEmpty()) return@launch
-            pendingDuplicateTrash = items.map { it.id }.toSet()
+            pendingCleanupTrash = items.map { it.id }.toSet()
             val pendingIntent = withContext(Dispatchers.IO) {
                 repository.createTrashRequest(items.map { it.uri }, trash = true)
             }
             if (pendingIntent != null) {
                 _pendingIntentSender.emit(pendingIntent)
             } else {
-                pendingDuplicateTrash = null
+                pendingCleanupTrash = null
                 _userMessage.emit(strings.movedToTrash(items.size))
-                dropTrashedDuplicates(items.map { it.id }.toSet())
+                dropTrashedCleanup(items.map { it.id }.toSet())
                 loadMedia()
                 loadTrash()
             }
         }
     }
 
-    /** Ids awaiting the user's confirmation of the trash request, so the list can be pruned after it. */
-    private var pendingDuplicateTrash: Set<Long>? = null
+    /** Ids awaiting the user's confirmation of the trash request, so the lists can be pruned after it. */
+    private var pendingCleanupTrash: Set<Long>? = null
 
-    /** Takes the deleted copies out of the groups, dropping any set that no longer has a double. */
-    private fun dropTrashedDuplicates(ids: Set<Long>) {
-        _duplicateGroups.value = _duplicateGroups.value.mapNotNull { group ->
-            val left = group.items.filterNot { it.id in ids }
-            if (left.size < 2) null else group.copy(items = left, wastedBytes = left.first().size * (left.size - 1))
-        }
-        _duplicateSelection.value = _duplicateSelection.value - ids
+    /** Takes the trashed files out of every section, and out of what is ticked. */
+    private fun dropTrashedCleanup(ids: Set<Long>) {
+        _cleanupSections.value = _cleanupSections.value.map { it.without(ids) }
+        _cleanupSelection.value = _cleanupSelection.value.mapValues { (_, selected) -> selected - ids }
     }
 
     // Tiles per row of the album list and of the sub-albums inside an album; null = the design's default.
@@ -1102,7 +1094,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         pendingMove = null
         pendingAlbumRename = null
         pendingAlbumDelete = null
-        pendingDuplicateTrash = null
+        pendingCleanupTrash = null
     }
 
     fun onIntentSenderSuccess() {
@@ -1172,11 +1164,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 // underlying row changes shortly after RESULT_OK, so a brief delay avoids
                 // refreshing on stale data (e.g. a just-migrated album still showing its old location).
                 kotlinx.coroutines.delay(300)
-                // Copies the user had ticked in the duplicates list are gone now: take them out of it
+                // What the user had ticked in the clean-up is gone now: take it out of every section
                 // rather than leaving sets behind that have nothing left to compare.
-                pendingDuplicateTrash?.let { trashed ->
-                    pendingDuplicateTrash = null
-                    dropTrashedDuplicates(trashed)
+                pendingCleanupTrash?.let { trashed ->
+                    pendingCleanupTrash = null
+                    dropTrashedCleanup(trashed)
                     loadTrash()
                 }
             }

@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.screens
+import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Collections
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
@@ -351,7 +352,7 @@ internal fun ColumnScope.GlassMenuContent(
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GlassTile(Icons.Rounded.Favorite, strings.favorites, "$favoriteCount", onOpenFavorites, Modifier.weight(1f).fillMaxHeight())
         GlassTile(Icons.Rounded.Delete, strings.recentlyDeleted, "$trashedCount", onOpenTrash, Modifier.weight(1f).fillMaxHeight())
-        GlassTile(Icons.Rounded.ContentCopy, strings.duplicates, null, onOpenDuplicates, Modifier.weight(1f).fillMaxHeight())
+        GlassTile(Icons.Rounded.CleaningServices, cleanupStrings.cleanUp, null, onOpenDuplicates, Modifier.weight(1f).fillMaxHeight())
     }
 
     // Storage: used share of the device storage as an accent bar.
