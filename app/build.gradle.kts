@@ -155,9 +155,9 @@ dependencies {
     // ExifInterface for reading image camera metadata
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
-    // Installs the baseline profile bundled in src/main/baseline-prof.txt so ART AOT-compiles the
-    // scroll/startup hot paths. Without it a sideloaded APK installs with compiler filter "verify"
-    // and runs fully interpreted - which was measured to be the dominant cause of scroll jank.
+    // Installs the bundled baseline profile (the app's own code from src/main/baseline-prof.txt, plus the
+    // library code recorded on an emulator in src/release/generated) so ART AOT-compiles the scroll/startup paths.
+    // Without it a sideloaded APK installs with compiler filter "verify" and runs fully interpreted - which was measured to be the dominant cause of scroll jank.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // Security: Media3 1.4.1 brings Guava 33.0.0, affected by GHSA-xxph-c9ww-hj94 (uncontrolled allocation when

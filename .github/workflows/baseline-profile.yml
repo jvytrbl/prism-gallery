@@ -121,5 +121,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update the recorded startup and baseline profile"
+          # [skip ci]: a push with this workflow's token starts no runs anyway; this keeps GitHub from listing
+          # empty failed runs for the commit.
+          git commit -m "Update the recorded startup and baseline profile [skip ci]"
           git push
