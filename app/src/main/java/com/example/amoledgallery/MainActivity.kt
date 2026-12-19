@@ -71,7 +71,7 @@ import com.example.amoledgallery.ui.screens.GalleryScreen
 import com.example.amoledgallery.ui.screens.MediaDetailScreen
 import com.example.amoledgallery.ui.screens.MenuScreen
 import com.example.amoledgallery.ui.screens.PermissionScreen
-import com.example.amoledgallery.ui.screens.DuplicatesScreen
+import com.example.amoledgallery.ui.screens.CleanupScreen
 import com.example.amoledgallery.ui.screens.TrashScreen
 import com.example.amoledgallery.ui.theme.AmoledGalleryTheme
 import com.example.amoledgallery.ui.theme.LocalAppTheme
@@ -111,7 +111,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Screens pushed over the main tabs. */
-private enum class PushedScreen { FAVORITES, TRASH, DUPLICATES }
+private enum class PushedScreen { FAVORITES, TRASH, CLEANUP }
 
 class MainActivity : ComponentActivity() {
 
@@ -256,11 +256,11 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
     val currentSubAlbums by viewModel.currentSubAlbums.collectAsStateWithLifecycle()
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val isTrashOpen by viewModel.isTrashOpen.collectAsStateWithLifecycle()
-    val isDuplicatesOpen by viewModel.isDuplicatesOpen.collectAsStateWithLifecycle()
-    val duplicateGroups by viewModel.duplicateGroups.collectAsStateWithLifecycle()
-    val duplicateSelection by viewModel.duplicateSelection.collectAsStateWithLifecycle()
-    val duplicateProgress by viewModel.duplicateProgress.collectAsStateWithLifecycle()
-    val duplicatesScanned by viewModel.duplicatesScanned.collectAsStateWithLifecycle()
+    val isCleanupOpen by viewModel.isCleanupOpen.collectAsStateWithLifecycle()
+    val cleanupSections by viewModel.cleanupSections.collectAsStateWithLifecycle()
+    val cleanupSelection by viewModel.cleanupSelection.collectAsStateWithLifecycle()
+    val cleanupProgress by viewModel.cleanupProgress.collectAsStateWithLifecycle()
+    val cleanupScanned by viewModel.cleanupScanned.collectAsStateWithLifecycle()
     val selectedItemIndex by viewModel.selectedItemIndex.collectAsStateWithLifecycle()
     val detailSource by viewModel.detailSource.collectAsStateWithLifecycle()
     val columnCount by viewModel.columnCount.collectAsStateWithLifecycle()
@@ -388,7 +388,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
         val pushedScreen = when {
             isFavoritesOpen -> PushedScreen.FAVORITES
             isTrashOpen -> PushedScreen.TRASH
-            isDuplicatesOpen -> PushedScreen.DUPLICATES
+            isCleanupOpen -> PushedScreen.CLEANUP
             else -> null
         }
         // Opening a tab or a pushed screen lets the Gemini glass surfaces on it play their animation once.
@@ -580,7 +580,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                                         onSetGraphicsQuality = { viewModel.setGraphicsQuality(it) },
                                         onOpenFavorites = { isFavoritesOpen = true },
                                         onOpenTrash = { viewModel.openTrash() },
-                                        onOpenDuplicates = { viewModel.openDuplicates() },
+                                        onOpenDuplicates = { viewModel.openCleanup() },
                                         loadStorageStats = { viewModel.loadStorageStats() },
                                         onEmptyTrash = { viewModel.emptyTrash() },
                                         onOpenLibrary = { viewModel.selectTab(GalleryTab.BILDER) },
@@ -773,20 +773,18 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                         }
                     }
 
-                    PushedScreen.DUPLICATES -> {
-                        BackHandler(enabled = isDuplicatesOpen) { viewModel.closeDuplicates() }
-                        DuplicatesScreen(
-                            groups = duplicateGroups,
-                            selection = duplicateSelection,
-                            progress = duplicateProgress,
-                            scanned = duplicatesScanned,
-                            onBack = { viewModel.closeDuplicates() },
-                            onToggle = { id -> viewModel.toggleDuplicateSelection(id) },
-                            onRescan = { viewModel.scanDuplicates() },
-                            onDelete = { viewModel.trashDuplicateSelection() },
-                            selectionBytes = remember(duplicateSelection, duplicateGroups) {
-                                viewModel.duplicateSelectionBytes()
-                            }
+                    PushedScreen.CLEANUP -> {
+                        BackHandler(enabled = isCleanupOpen) { viewModel.closeCleanup() }
+                        CleanupScreen(
+                            sections = cleanupSections,
+                            selection = cleanupSelection,
+                            progress = cleanupProgress,
+                            scanned = cleanupScanned,
+                            onBack = { viewModel.closeCleanup() },
+                            onToggle = { category, id -> viewModel.toggleCleanupItem(category, id) },
+                            onSetSelection = { category, ids -> viewModel.setCleanupSelection(category, ids) },
+                            onRescan = { viewModel.scanCleanup() },
+                            onTrash = { category -> viewModel.trashCleanupSelection(category) }
                         )
                     }
                 }

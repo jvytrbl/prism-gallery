@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.screens
+import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import com.example.amoledgallery.ui.theme.AppStyle
 import com.example.amoledgallery.ui.theme.applyStyle
@@ -38,7 +39,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
@@ -223,7 +224,7 @@ internal fun OneUiMenuContent(
             Divider(start = 78.dp)
             IconRow(Icons.Rounded.Delete, Color(0xFFF4731F), strings.trash, strings.items(trashedCount), onOpenTrash)
             Divider(start = 78.dp)
-            IconRow(Icons.Rounded.ContentCopy, Color(0xFF00A9A5), strings.duplicates, strings.duplicatesSubtitle, onOpenDuplicates)
+            IconRow(Icons.Rounded.CleaningServices, Color(0xFF00A9A5), cleanupStrings.cleanUp, cleanupStrings.cleanUpSubtitle, onOpenDuplicates)
         }
         Card {
             IconRow(Icons.Rounded.Palette, Color(0xFF7B61F0), strings.appearance, ThemeState.designLanguage.displayName, onOpenDesign)

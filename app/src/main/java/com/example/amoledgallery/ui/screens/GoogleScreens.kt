@@ -1,4 +1,5 @@
 package com.example.amoledgallery.ui.screens
+import com.example.amoledgallery.ui.i18n.cleanupStrings
 
 import com.example.amoledgallery.ui.theme.AppStyle
 import com.example.amoledgallery.ui.theme.applyStyle
@@ -24,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
@@ -145,7 +146,7 @@ internal fun GoogleMenuContent(
         SectionLabel(strings.library)
         DrawerRow(Icons.Outlined.FavoriteBorder, strings.favorites, "$favoriteCount", onOpenFavorites)
         DrawerRow(Icons.Outlined.Delete, strings.trash, "$trashedCount", onOpenTrash)
-        DrawerRow(Icons.Outlined.ContentCopy, strings.duplicates, null, onOpenDuplicates)
+        DrawerRow(Icons.Outlined.CleaningServices, cleanupStrings.cleanUp, null, onOpenDuplicates)
         Spacer(modifier = Modifier.height(14.dp))
         SectionLabel("App")
         DrawerRow(Icons.Outlined.Palette, strings.appearance, null, onOpenDesign)
