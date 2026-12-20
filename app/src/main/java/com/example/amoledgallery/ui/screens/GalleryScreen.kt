@@ -242,9 +242,14 @@ fun GalleryScreen(
             }
         } else {
             // Group items into date sections (Day for columns 2-3, Month for 4-5). iOS shows one continuous
-            // grid without headers.
-            val dateSections = remember(displayItems, columnCount, LanguageState.language, isIos) {
-                if (isIos) listOf(MediaDateSection("", displayItems)) else DateUtils.groupMediaByDate(displayItems, columnCount)
+            // grid without headers; Glassmorphism has a header per month at every zoom level (oldest month on
+            // top, as its newest photos are at the bottom).
+            val dateSections = remember(displayItems, columnCount, LanguageState.language, isIos, theme.glass) {
+                when {
+                    theme.glass -> DateUtils.groupMediaByDate(displayItems, columnCount = 5)
+                    isIos -> listOf(MediaDateSection("", displayItems))
+                    else -> DateUtils.groupMediaByDate(displayItems, columnCount)
+                }
             }
 
             val gridSpacing = theme.shapes.gridSpacing
@@ -253,7 +258,7 @@ fun GalleryScreen(
             // Preserved in memory permanently because GalleryScreen stays composed! iOS opens at the newest
             // photo, i.e. at the very bottom (an index past the end is clamped to the last page).
             val gridState = remember(isIos) {
-                LazyGridState(firstVisibleItemIndex = if (isIos) displayItems.size else 0)
+                LazyGridState(firstVisibleItemIndex = if (isIos) displayItems.size + dateSections.size else 0)
             }
             val coroutineScope = rememberCoroutineScope()
             val density = LocalDensity.current
@@ -261,7 +266,7 @@ fun GalleryScreen(
             // iOS: a different filter starts again at the newest photos at the bottom.
             if (isIos) {
                 LaunchedEffect(selectedFilter) {
-                    gridState.scrollToItem(displayItems.size)
+                    gridState.scrollToItem(displayItems.size + dateSections.size)
                 }
             }
 
@@ -411,7 +416,9 @@ fun GalleryScreen(
                                 val sectionSelectable = isSelectionMode &&
                                     (language == DesignLanguage.XIAOMI_HYPEROS || language == DesignLanguage.SAMSUNG_ONEUI)
                                 val sectionAllSelected = sectionSelectable && section.items.all { selectedIds.contains(it.id) }
-                                DateHeader(
+                                if (theme.glass) {
+                                    GlassMonthHeader(section.items.first().date, section.items.size, filterSwitchModifier)
+                                } else DateHeader(
                                     title = section.title,
                                     modifier = filterSwitchModifier,
                                     actionText = if (!sectionSelectable) null else if (sectionAllSelected) strings.deselectAllItems else strings.selectAllItems,

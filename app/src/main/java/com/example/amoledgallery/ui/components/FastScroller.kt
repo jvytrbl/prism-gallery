@@ -158,8 +158,18 @@ fun FastScroller(
             )
         }
 
-        // Month & year of the top row while dragging.
-        if (dragFraction != null) {
+        // Month & year of the top row while dragging, and for a moment after letting go. It sits well to the
+        // left of the thumb and above it: right beside the thumb it was hidden under the dragging finger.
+        var lingering by remember { mutableStateOf(false) }
+        LaunchedEffect(dragFraction == null) {
+            if (dragFraction == null && lingering) {
+                kotlinx.coroutines.delay(900)
+                lingering = false
+            } else if (dragFraction != null) {
+                lingering = true
+            }
+        }
+        if (dragFraction != null || lingering) {
             val label by remember { derivedStateOf { latestLabel(gridState.firstVisibleItemIndex) } }
             if (label.isNotBlank()) {
                 Box(
@@ -167,10 +177,10 @@ fun FastScroller(
                         .align(Alignment.TopEnd)
                         .offset {
                             IntOffset(
-                                x = -44.dp.roundToPx(),
-                                y = (thumbOffsetPx() - 4.dp.toPx())
+                                x = -84.dp.roundToPx(),
+                                y = (thumbOffsetPx() - 52.dp.toPx())
                                     .roundToInt()
-                                    .coerceIn(0, (trackHeightPx - 48.dp.toPx()).roundToInt().coerceAtLeast(0))
+                                    .coerceIn(0, (trackHeightPx - 52.dp.toPx()).roundToInt().coerceAtLeast(0))
                             )
                         }
                         // The scroller strip is only 36.dp wide: let the pill take its own width to the left.
@@ -179,12 +189,12 @@ fun FastScroller(
                         .clip(RoundedCornerShape(20.dp))
                         .background(palette.surface)
                         .border(1.dp, palette.cardBorder, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = label,
                         color = palette.onBackground,
-                        fontSize = 13.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false

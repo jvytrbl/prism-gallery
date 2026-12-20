@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -472,5 +473,44 @@ private fun GlassIconSquare(icon: ImageVector) {
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, null, tint = palette.accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * Glassmorphism's month header above each month of photos: the month in bold, the year beside it in a light
+ * weight of the accent colour, and the number of items on the right, so the grid reads like chapters.
+ */
+@Composable
+fun GlassMonthHeader(timestampSeconds: Long, count: Int, modifier: Modifier = Modifier) {
+    val palette = LocalAppTheme.current.palette
+    val locale = com.example.amoledgallery.ui.i18n.LanguageState.locale
+    val date = java.util.Date(timestampSeconds * 1000L)
+    val month = java.text.SimpleDateFormat("LLLL", locale).format(date).replaceFirstChar { it.titlecase(locale) }
+    val year = java.text.SimpleDateFormat("yyyy", locale).format(date)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 26.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text(
+            text = androidx.compose.ui.text.buildAnnotatedString {
+                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = palette.onBackground)) { append(month) }
+                append("  ")
+                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Light, color = palette.accent)) { append(year) }
+            },
+            fontSize = 26.sp,
+            letterSpacing = (-0.4).sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = strings.items(count),
+            color = palette.textMuted,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.3.sp,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
     }
 }
