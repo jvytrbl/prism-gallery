@@ -45,7 +45,7 @@ class LockedFolderScreenshotTest {
         return Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888)
     }
 
-    private fun shoot(name: String, language: DesignLanguage, glass: Boolean, unlocked: Boolean) {
+    private fun shoot(name: String, language: DesignLanguage, glass: Boolean, unlocked: Boolean, selection: Set<String>? = null) {
         ThemeState.glassmorphism = glass
         val theme = AppTheme(language, if (glass) glassmorphismPresets.first() else presetsFor(language).first(), shapeTokensFor(language, glass), glass)
         paparazzi.snapshot(name = name) {
@@ -57,6 +57,7 @@ class LockedFolderScreenshotTest {
                             onBack = {}, onUnlocked = {}, onLock = {},
                             loadThumbnail = { thumb(it.id.drop(1).toInt()) }, openFile = { null },
                             onMoveBack = {}, onDelete = {}, preview = true,
+                            initialSelection = selection,
                         )
                     }
                 }
@@ -66,5 +67,6 @@ class LockedFolderScreenshotTest {
 
     @Test fun glassLocked() = shoot("locked_glass_locked", DesignLanguage.IOS_LIQUID_GLASS, glass = true, unlocked = false)
     @Test fun glassUnlocked() = shoot("locked_glass_unlocked", DesignLanguage.IOS_LIQUID_GLASS, glass = true, unlocked = true)
+    @Test fun glassSelecting() = shoot("locked_glass_selecting", DesignLanguage.IOS_LIQUID_GLASS, glass = true, unlocked = true, selection = setOf("e1", "e2", "e5"))
     @Test fun oneUiUnlocked() = shoot("locked_oneui_unlocked", DesignLanguage.SAMSUNG_ONEUI, glass = false, unlocked = true)
 }

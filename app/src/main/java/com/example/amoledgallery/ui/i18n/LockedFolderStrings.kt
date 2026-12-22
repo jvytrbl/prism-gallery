@@ -34,6 +34,12 @@ interface LockedFolderStrings {
     val pickTitle: String
     fun moveCount(count: Int): String
     val emptyAlbum: String
+    fun moveBackCount(count: Int): String
+    fun deleteCount(count: Int): String
+    fun deleteManyMessage(count: Int): String
+    val movingBack: String
+    fun movedBackCount(count: Int): String
+    val holdToSelect: String
 }
 
 val lockedStrings: LockedFolderStrings
@@ -71,6 +77,14 @@ object EnglishLockedFolderStrings : LockedFolderStrings {
     override val pickTitle = "Add to Locked folder"
     override fun moveCount(count: Int) = if (count == 1) "Move 1 item" else "Move $count items"
     override val emptyAlbum = "This album has no photos or videos"
+    override fun moveBackCount(count: Int) = "Move back $count"
+    override fun deleteCount(count: Int) = "Delete $count"
+    override fun deleteManyMessage(count: Int) =
+        if (count == 1) "The selected item is removed from the Locked folder and can't be brought back."
+        else "The $count selected items are removed from the Locked folder and can't be brought back."
+    override val movingBack = "Moving back to the gallery …"
+    override fun movedBackCount(count: Int) = if (count == 1) "Moved 1 item back to the gallery" else "Moved $count items back to the gallery"
+    override val holdToSelect = "Hold an item, or tap Select, to pick several."
 }
 
 object GermanLockedFolderStrings : LockedFolderStrings {
@@ -105,4 +119,12 @@ object GermanLockedFolderStrings : LockedFolderStrings {
     override val pickTitle = "Zum gesperrten Ordner hinzufügen"
     override fun moveCount(count: Int) = if (count == 1) "1 Element verschieben" else "$count Elemente verschieben"
     override val emptyAlbum = "Dieses Album enthält keine Fotos oder Videos"
+    override fun moveBackCount(count: Int) = "$count zurück"
+    override fun deleteCount(count: Int) = "$count löschen"
+    override fun deleteManyMessage(count: Int) =
+        if (count == 1) "Das ausgewählte Element wird aus dem gesperrten Ordner entfernt und lässt sich nicht zurückholen."
+        else "Die $count ausgewählten Elemente werden aus dem gesperrten Ordner entfernt und lassen sich nicht zurückholen."
+    override val movingBack = "Wird zurück in die Galerie verschoben …"
+    override fun movedBackCount(count: Int) = if (count == 1) "1 Element zurück in die Galerie verschoben" else "$count Elemente zurück in die Galerie verschoben"
+    override val holdToSelect = "Ein Element halten oder „Auswählen“ tippen, um mehrere zu wählen."
 }
