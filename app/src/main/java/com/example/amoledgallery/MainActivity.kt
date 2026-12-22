@@ -275,6 +275,7 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
     val lockedFolderUnlocked by viewModel.lockedFolderUnlocked.collectAsStateWithLifecycle()
     val lockedEntries by viewModel.lockedEntries.collectAsStateWithLifecycle()
     val lockedMoveProgressHere by viewModel.lockedMoveProgress.collectAsStateWithLifecycle()
+    val lockedRestoreProgress by viewModel.lockedRestoreProgress.collectAsStateWithLifecycle()
     val cleanupSections by viewModel.cleanupSections.collectAsStateWithLifecycle()
     val cleanupSelection by viewModel.cleanupSelection.collectAsStateWithLifecycle()
     val cleanupProgress by viewModel.cleanupProgress.collectAsStateWithLifecycle()
@@ -830,6 +831,9 @@ private fun GalleryAppContent(viewModel: GalleryViewModel, contentHaze: HazeStat
                             onMoveBack = { viewModel.restoreLocked(it) },
                             onDelete = { viewModel.deleteLocked(it) },
                             pickable = (uiState as? GalleryUiState.Success)?.items ?: emptyList(),
+                            onMoveBackMany = { viewModel.restoreLockedMany(it) },
+                            onDeleteMany = { viewModel.deleteLockedMany(it) },
+                            restoring = lockedRestoreProgress,
                             onAdd = { picked -> moveToLocked?.invoke(picked) }
                         )
                     }

@@ -2,6 +2,11 @@
 
 package com.example.amoledgallery.ui.screens
 
+import com.example.amoledgallery.ui.design.ThemedChipAction
+import com.example.amoledgallery.ui.theme.onAccent
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -155,6 +160,11 @@ fun LockedFolderScreen(
     pickable: List<com.example.amoledgallery.model.MediaItem> = emptyList(),
     onAdd: (List<com.example.amoledgallery.model.MediaItem>) -> Unit = {},
     initiallyPicking: Boolean = false,
+    /** Several at once: move back or delete the ticked files; progress (0..1) while moving back. */
+    onMoveBackMany: (List<LockedEntry>) -> Unit = {},
+    onDeleteMany: (List<LockedEntry>) -> Unit = {},
+    restoring: Float? = null,
+    initialSelection: Set<String>? = null,
 ) {
     val context = LocalContext.current
     val palette = LocalAppTheme.current.palette
@@ -180,26 +190,112 @@ fun LockedFolderScreen(
     var viewing by remember { mutableStateOf<LockedEntry?>(null) }
     BackHandler(enabled = viewing != null) { viewing = null }
     var picking by remember { mutableStateOf(initiallyPicking) }
+    // null = not picking several; otherwise the ticked ids (possibly none yet).
+    var selection by remember { mutableStateOf(initialSelection) }
+    var confirmDeleteMany by remember { mutableStateOf(false) }
+    BackHandler(enabled = selection != null && viewing == null) { selection = null }
+    // Files that left the folder drop out of the selection; locking or emptying it ends picking.
+    LaunchedEffect(entries, unlocked) {
+        selection?.let { current ->
+            val ids = entries.mapTo(HashSet()) { it.id }
+            selection = if (!unlocked || entries.isEmpty()) null else current.filterTo(HashSet()) { it in ids }
+        }
+    }
+    val selected = selection?.let { ids -> entries.filter { it.id in ids } }.orEmpty()
+    val language = LocalAppTheme.current.language
+    val compactActions = unlocked &&
+        (language == com.example.amoledgallery.ui.theme.DesignLanguage.IOS_LIQUID_GLASS ||
+            language == com.example.amoledgallery.ui.theme.DesignLanguage.GOOGLE_EXPRESSIVE)
+    val topBarHaze = remember { dev.chrisbanes.haze.HazeState() }
+    // The top bar's actions: while picking, select all / cancel; otherwise select, add and lock.
+    fun lockedActions(): List<Triple<String, Color, () -> Unit>> = when {
+        !unlocked -> emptyList()
+        selection != null -> {
+            val all = selected.size == entries.size
+            listOf(
+                Triple(if (all) strings.deselectAllItems else strings.selectAllItems, palette.accent) {
+                    selection = if (all) emptySet() else entries.mapTo(HashSet()) { it.id }
+                },
+                Triple(strings.cancel, palette.textMuted) { selection = null },
+            )
+        }
+        else -> buildList {
+            if (entries.isNotEmpty()) add(Triple(strings.select, palette.accent) { selection = emptySet() })
+            add(Triple(lockedStrings.add, palette.accent) { picking = true })
+            add(Triple(lockedStrings.lock, palette.accent) { onLock() })
+        }
+    }
     BackHandler(enabled = picking) { picking = false }
     // An entry that was moved back or deleted closes its viewer.
     LaunchedEffect(entries) { if (viewing != null && entries.none { it.id == viewing?.id }) viewing = null }
 
     Box(modifier = modifier.fillMaxSize()) {
+        com.example.amoledgallery.ui.design.HazeSource(topBarHaze, Modifier.fillMaxSize()) {
         when {
             !unlocked -> LockedState(canUnlock = canUnlock, onUnlock = { if (!warningRead) Unit else unlock() })
             entries.isEmpty() -> ThemedEmptyState(icon = Icons.Rounded.Lock, title = lockedStrings.emptyTitle, message = lockedStrings.emptyMessage)
-            else -> LockedGrid(entries, loadThumbnail, onOpen = { viewing = it })
+            else -> LockedGrid(
+                entries = entries,
+                loadThumbnail = loadThumbnail,
+                selection = selection,
+                bottomSpace = if (selected.isNotEmpty()) 104.dp else 24.dp,
+                topSpace = if (compactActions) 112.dp else 84.dp,
+                onOpen = { entry ->
+                    val current = selection
+                    if (current != null) {
+                        selection = if (entry.id in current) current - entry.id else current + entry.id
+                    } else {
+                        viewing = entry
+                    }
+                },
+                onHold = { entry -> selection = (selection ?: emptySet()) + entry.id },
+            )
+        }
         }
 
         ThemedTopBar(
-            title = lockedStrings.lockedFolder,
-            subtitle = if (unlocked && entries.isNotEmpty()) lockedStrings.items(entries.size) else null,
+            title = if (selection != null) strings.itemsSelected(selected.size) else lockedStrings.lockedFolder,
+            subtitle = if (unlocked && entries.isNotEmpty() && selection == null) lockedStrings.items(entries.size) else null,
             onBack = onBack,
             modifier = Modifier.align(Alignment.TopCenter),
+            hazeState = topBarHaze,
+            // iOS and Material centre or enlarge their title, so the actions beside it would squeeze it; they
+            // get a second row of chips instead (as in Recently deleted).
+            secondaryActions = if (compactActions) {
+                {
+                    lockedActions().forEach { (label, color, action) -> ThemedChipAction(label, color, action, topBarHaze) }
+                }
+            } else {
+                null
+            },
         ) {
-            if (unlocked) {
-                TopBarTextAction(lockedStrings.add, palette.accent) { picking = true }
-                TopBarTextAction(lockedStrings.lock, palette.accent) { onLock() }
+            if (!compactActions) lockedActions().forEach { (label, color, action) -> TopBarTextAction(label, color, action) }
+        }
+
+        // Move back or delete just what is ticked.
+        if (unlocked && selected.isNotEmpty() && restoring == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ThemedButton(
+                    text = lockedStrings.moveBackCount(selected.size),
+                    onClick = {
+                        onMoveBackMany(selected)
+                        selection = null
+                    },
+                    modifier = Modifier.weight(1.3f),
+                )
+                ThemedButton(
+                    text = lockedStrings.deleteCount(selected.size),
+                    onClick = { confirmDeleteMany = true },
+                    style = DialogButtonStyle.Destructive,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -218,6 +314,16 @@ fun LockedFolderScreen(
             LockedViewer(entry, openFile, onClose = { viewing = null }, onMoveBack = onMoveBack, onDelete = onDelete)
         }
 
+        if (restoring != null) {
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).blockTouchesBelow(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 48.dp)) {
+                    com.example.amoledgallery.ui.design.ThemedProgressBar(progress = restoring, modifier = Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(lockedStrings.movingBack, color = Color.White, fontSize = 15.sp)
+                }
+            }
+        }
+
         if (moving != null) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).blockTouchesBelow(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -227,6 +333,22 @@ fun LockedFolderScreen(
                 }
             }
         }
+    }
+
+    if (confirmDeleteMany) {
+        ThemedDialog(
+            onDismissRequest = { confirmDeleteMany = false },
+            title = lockedStrings.deleteTitle,
+            message = lockedStrings.deleteManyMessage(selected.size),
+            buttons = listOf(
+                DialogButton(strings.cancel, DialogButtonStyle.Cancel) { confirmDeleteMany = false },
+                DialogButton(lockedStrings.delete, DialogButtonStyle.Destructive) {
+                    confirmDeleteMany = false
+                    onDeleteMany(selected)
+                    selection = null
+                },
+            ),
+        )
     }
 
     if (!warningRead) {
@@ -271,7 +393,16 @@ private fun LockedState(canUnlock: Boolean, onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun LockedGrid(entries: List<LockedEntry>, loadThumbnail: suspend (LockedEntry) -> Bitmap?, onOpen: (LockedEntry) -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun LockedGrid(
+    entries: List<LockedEntry>,
+    loadThumbnail: suspend (LockedEntry) -> Bitmap?,
+    selection: Set<String>?,
+    bottomSpace: androidx.compose.ui.unit.Dp,
+    topSpace: androidx.compose.ui.unit.Dp,
+    onOpen: (LockedEntry) -> Unit,
+    onHold: (LockedEntry) -> Unit,
+) {
     val theme = LocalAppTheme.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -280,12 +411,19 @@ private fun LockedGrid(entries: List<LockedEntry>, loadThumbnail: suspend (Locke
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = theme.shapes.gridHorizontalPadding, end = theme.shapes.gridHorizontalPadding,
-            top = statusBarTop + 84.dp, bottom = navigationBottom + 24.dp,
+            top = statusBarTop + topSpace, bottom = navigationBottom + bottomSpace,
         ),
         horizontalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing),
         verticalArrangement = Arrangement.spacedBy(theme.shapes.gridSpacing),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(1.dp)) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                lockedStrings.holdToSelect,
+                color = theme.palette.textMuted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
+        }
         items(entries, key = { it.id }) { entry ->
             val thumb by produceState<Bitmap?>(null, entry.id) { value = loadThumbnail(entry) }
             Box(
@@ -293,9 +431,26 @@ private fun LockedGrid(entries: List<LockedEntry>, loadThumbnail: suspend (Locke
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(theme.shapes.gridItemCornerRadius))
                     .background(theme.palette.surface)
-                    .clickable { onOpen(entry) },
+                    .combinedClickable(onClick = { onOpen(entry) }, onLongClick = { onHold(entry) }),
             ) {
                 thumb?.let { Image(it.asImageBitmap(), entry.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                // Picking several: ticked tiles are dimmed with a filled check, the others show an empty ring.
+                if (selection != null) {
+                    val ticked = entry.id in selection
+                    if (ticked) Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (ticked) theme.palette.accent else Color.Black.copy(alpha = 0.25f))
+                            .border(1.5.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (ticked) Icon(Icons.Rounded.Check, null, tint = theme.palette.onAccent, modifier = Modifier.size(16.dp))
+                    }
+                }
                 if (entry.isVideo) {
                     Row(
                         modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(CircleShape)

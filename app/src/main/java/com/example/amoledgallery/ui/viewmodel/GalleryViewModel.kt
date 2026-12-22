@@ -937,6 +937,41 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Progress of moving several files back out (0..1), or null when nothing is being moved back. */
+    private val _lockedRestoreProgress = MutableStateFlow<Float?>(null)
+    val lockedRestoreProgress: StateFlow<Float?> = _lockedRestoreProgress.asStateFlow()
+
+    /** Unlock & move back for several files at once; stops at the first one that fails and says so. */
+    fun restoreLockedMany(entries: List<com.example.amoledgallery.data.vault.LockedEntry>) {
+        if (entries.isEmpty() || _lockedRestoreProgress.value != null) return
+        viewModelScope.launch {
+            val strings = com.example.amoledgallery.ui.i18n.lockedStrings
+            var done = 0
+            _lockedRestoreProgress.value = 0f
+            try {
+                for (entry in entries) {
+                    lockedFolder.restore(entry)
+                    done++
+                    _lockedRestoreProgress.value = done.toFloat() / entries.size
+                }
+                _userMessage.emit(strings.movedBackCount(done))
+            } catch (e: Exception) {
+                _userMessage.emit(strings.failed(e.localizedMessage))
+            } finally {
+                _lockedRestoreProgress.value = null
+                refreshLockedEntries()
+                loadMedia()
+            }
+        }
+    }
+
+    fun deleteLockedMany(entries: List<com.example.amoledgallery.data.vault.LockedEntry>) {
+        viewModelScope.launch {
+            entries.forEach { runCatching { lockedFolder.delete(it) } }
+            refreshLockedEntries()
+        }
+    }
+
     fun deleteLocked(entry: com.example.amoledgallery.data.vault.LockedEntry) {
         viewModelScope.launch {
             runCatching { lockedFolder.delete(entry) }
